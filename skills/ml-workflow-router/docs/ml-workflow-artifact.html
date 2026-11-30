@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ML Workflow: Router and Modules</title>
+<style>
+/* Layout idea: summary tiles first, then two honest per-paper charts, then the comparison table. System sans only; blue/orange/aqua are fixed series slots. */
+:root{
+  color-scheme: light;
+  --bg:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,0.10);
+  --s-gepa:#257de0; --s-casd:#f47230; --s-mipro:#00b894;
+  --pos:#006c10; --neg:#dc3c3d; --wash:#f1f1f1;
+  --font: system-ui, -apple-system, "Segoe UI", "Noto Sans Malayalam", sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+    --s-gepa:#338ced; --s-casd:#e76624; --s-mipro:#00a888;
+    --pos:#53c556; --neg:#eb6263; --wash:#242424;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c;
+  --grid:#303030; --axis:#474747; --border:rgba(255,255,255,0.10);
+  --s-gepa:#338ced; --s-casd:#e76624; --s-mipro:#00a888;
+  --pos:#53c556; --neg:#eb6263; --wash:#242424;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.5;font-size:15px}
+.wrap{max-width:880px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:20px}
+h1{font-size:24px;line-height:1.25;margin:0;text-wrap:balance}
+h2{font-size:17px;margin:0 0 2px;text-wrap:balance}
+p{margin:0}
+.sub{color:var(--ink2);max-width:65ch}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile .lab{color:var(--ink2);font-size:13px}
+.tile .val{font-size:30px;font-weight:600;line-height:1.2;margin:2px 0}
+.tile .note{color:var(--ink2);font-size:13px}
+.verdict{border-left:4px solid var(--s-gepa);display:flex;flex-direction:column;gap:6px}
+.verdict b{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 4px;font-size:13px;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.group{margin-top:14px}
+.ghead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;font-size:14px;font-weight:600}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--wash);color:var(--ink);white-space:nowrap}
+.chip.pos{color:var(--pos)} .chip.neg{color:var(--neg)}
+.row{display:flex;align-items:center;gap:8px;margin:5px 0}
+.rname{width:64px;flex:none;font-size:12px;color:var(--ink2)}
+.track{flex:1;min-width:0;height:18px;display:flex;align-items:center;
+  background:linear-gradient(to right,var(--grid) 1px,transparent 1px) 0 0/25% 100%;
+  border-right:1px solid var(--grid)}
+.bar{height:14px;border-radius:0 4px 4px 0;outline-offset:2px;cursor:default}
+.bar:focus-visible{outline:2px solid var(--ink)}
+.bv{width:52px;flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.axis{display:flex;justify-content:space-between;margin:6px 60px 0 72px;font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums;border-top:1px solid var(--axis);padding-top:3px}
+.cap{font-size:12px;color:var(--ink2);margin-top:10px}
+.scroll{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:10px 10px;border-bottom:1px solid var(--grid)}
+th{font-size:12px;color:var(--ink2);font-weight:600;white-space:nowrap}
+td small{display:block;color:var(--ink2);font-size:12px;margin-top:2px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--axis);white-space:nowrap}
+td.n{font-variant-numeric:tabular-nums}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--ink2);font-size:13px}
+.src{font-size:13px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.src a{color:var(--ink)}
+#tip{position:fixed;z-index:10;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 9px;border-radius:6px;pointer-events:none;max-width:240px}
+.panel{display:flex;flex-direction:column;gap:20px}
+.panel[hidden]{display:none}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--axis)}
+.tab{font:inherit;font-size:14px;font-weight:600;color:var(--ink2);background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;margin-bottom:-1px;cursor:pointer}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--s-gepa)}
+.tab:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+ol.steps{margin:10px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+ol.steps li::marker{color:var(--ink2);font-weight:600}
+.pre{background:var(--wash);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+.btn{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:7px 14px;cursor:pointer}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.pre.code{max-height:360px;overflow:auto;white-space:pre;overflow-wrap:normal}
+.why{color:var(--ink2)}
+.btnrow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--ink2)}
+@media (prefers-reduced-motion:no-preference){.bar{transition:width .3s}}
+
+.tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tab{white-space:nowrap}
+details.card>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary h2{margin:0}
+details.card>summary::after{content:"+";font-weight:700;color:var(--ink2);font-size:18px}
+details[open].card>summary::after{content:"\2212"}
+details.card[open]>summary{margin-bottom:8px}
+@media (max-width:640px){
+ table.stack{min-width:0}
+ table.stack thead{display:none}
+ table.stack tr{display:block;border:1px solid var(--border);border-radius:8px;margin:8px 0;padding:6px 10px}
+ table.stack td{display:block;border:0;padding:4px 0}
+ table.stack td::before{content:attr(data-label);display:block;font-size:11px;font-weight:600;color:var(--ink2)}
+ table.stack td:first-child{font-weight:600}
+ table.stack td:first-child::before{display:none}
+ table.ctable td:nth-child(-n+2){display:inline-block;margin-right:10px}
+ table.ctable td:nth-child(-n+2)::before{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>ML workflow: router + modules</h1>
+  <p class="sub" style="margin-top:6px">ഡാറ്റയുടെ തരം തിരിച്ചറിഞ്ഞ് ശരിയായ module-ലേക്ക് പോകുന്ന ചട്ടക്കൂട്. Tabular, time series, clustering എന്നിവയ്ക്ക് scripts ഉണ്ട് (synthetic ഡാറ്റയിൽ മാത്രം പരീക്ഷിച്ചത്); text, image, audio ഇപ്പോൾ മാർഗനിർദേശം മാത്രം. 2026 നവംബർ 30-ലെ സ്ഥിതി.</p>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Sections">
+  <button class="tab" role="tab" id="t-overview" aria-controls="p-overview" aria-selected="true" data-tab="overview">ആമുഖം</button>
+  <button class="tab" role="tab" id="t-core" aria-controls="p-core" aria-selected="false" data-tab="core">Core</button>
+  <button class="tab" role="tab" id="t-modules" aria-controls="p-modules" aria-selected="false" data-tab="modules">Modules</button>
+  <button class="tab" role="tab" id="t-scripts" aria-controls="p-scripts" aria-selected="false" data-tab="scripts">Scripts</button>
+  <button class="tab" role="tab" id="t-agent" aria-controls="p-agent" aria-selected="false" data-tab="agent">Agent</button>
+  <button class="tab" role="tab" id="t-sources" aria-controls="p-sources" aria-selected="false" data-tab="sources">ഉറവിടങ്ങൾ</button>
+</div>
+
+<div class="panel" id="p-overview" role="tabpanel" aria-labelledby="t-overview">
+
+<section class="card verdict">
+  <h2>ആശയം</h2>
+  <p>എല്ലാ ജോലിക്കും ഒരേ ചട്ടക്കൂട് (common core): metric, threshold, ചോർച്ചയില്ലാത്ത split, frozen test, statistical താരതമ്യം, കാരണങ്ങളുടെ രേഖ, റിപ്പോർട്ട്. ഡാറ്റയുടെ തരം അനുസരിച്ച് മാറുന്നത് മാത്രം ഓരോ module-ലും. Agent ആദ്യം ഡാറ്റ തരം തിരിച്ചറിഞ്ഞ് ആ module മാത്രം വായിക്കും.</p>
+</section>
+
+<section class="card">
+  <h2>ഘട്ടം 0: Router</h2>
+  <p class="sub">ആദ്യം ഇത്രയും ചോദിക്കുക അല്ലെങ്കിൽ problem statement-ൽ നിന്ന് എടുക്കുക.</p>
+  <ol class="steps">
+    <li><b>ഒരു ഉദാഹരണം (row) എന്താണ്?</b> പട്ടികയിലെ വരി, സമയക്രമത്തിലെ മൂല്യം, ഒരു രേഖ, ഒരു ചിത്രം, ഒരു ഓഡിയോ ക്ലിപ്പ്.</li>
+    <li><b>പ്രവചിക്കാൻ target ഉണ്ടോ?</b> ഇല്ല, ഗ്രൂപ്പുകൾ കണ്ടെത്തലാണ് ലക്ഷ്യമെങ്കിൽ Clustering module.</li>
+    <li><b>സമയക്രമം പ്രധാനമാണോ?</b> ഭാവി പ്രവചിക്കലാണെങ്കിൽ time series.</li>
+    <li><b>Output എന്തിന്, ഏത് തെറ്റിന് ചെലവ് കൂടുതൽ, positive എത്ര അപൂർവ്വം?</b> ഇത് common core-ലെ metric തിരഞ്ഞെടുപ്പിലേക്ക് പോകും.</li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>ലക്ഷ്യം prediction ആണോ വിശദീകരണം ആണോ?</h2>
+  <ol class="steps">
+    <li><b>Prediction മാത്രം:</b> ഏറ്റവും നല്ല held-out score ഉള്ള model മതി. Assumptions തെറ്റിയാലും score നല്ലതാണെങ്കിൽ പ്രശ്നമില്ല. <span class="why">(Linear model-ന്റെ assumptions പ്രധാനമാകുന്നത് coefficients വ്യാഖ്യാനിക്കുമ്പോഴാണ്.)</span></li>
+    <li><b>വിശദീകരണം വേണം:</b> ഓരോ variable-ന്റെ ഫലം (coefficient, interval, p-value) പറയണമെങ്കിൽ assumptions പരിശോധിക്കണം. <span class="why">(Assumptions തെറ്റിയാൽ p-value-കളും intervals-ഉം വിശ്വസിക്കരുത്.)</span></li>
+    <li><b>രണ്ടും വേണം:</b> വിശദീകരിക്കാവുന്ന model-ഉം (linear/logistic) മികച്ച score ഉള്ള model-ഉം താരതമ്യം ചെയ്ത് വ്യത്യാസം എത്രയെന്ന് കാണുക. <span class="why">(വ്യത്യാസം ചെറുതാണെങ്കിൽ വിശദീകരിക്കാവുന്നത് മതി.)</span></li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>Modules: മാറുന്ന ഭാഗങ്ങൾ</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Module</th><th>Split</th><th>Baseline</th><th>പ്രത്യേക ശ്രദ്ധ</th><th>നില</th></tr></thead>
+    <tbody>
+      <tr><td>Tabular</td><td>group (customer, store)</td><td>constant, logistic/linear</td><td>assumption checks, boosting, sparse one-hot</td><td>scripts പരീക്ഷിച്ചു</td></tr>
+      <tr><td>Clustering (unsupervised)</td><td>label ഇല്ല; held-out വരികളിൽ stability</td><td>ഒരു group മാത്രം, k-means</td><td>structure ഉണ്ടോ എന്ന് ആദ്യം, k ഒരു സൂചകം കൊണ്ട് മാത്രം തീരുമാനിക്കരുത്, scaling</td><td>script പരീക്ഷിച്ചു (<code>cluster_check.py</code>)</td></tr>
+      <tr><td>Time series</td><td>സമയം മാത്രം, rolling window</td><td>last value, seasonal naive</td><td>MASE, horizon അനുസരിച്ച് തെറ്റ്, ഭാവി വിവരം ചോരൽ</td><td>script പരീക്ഷിച്ചു (<code>ts_backtest.py</code>)</td></tr>
+      <tr><td>Text</td><td>author/thread, duplicates നീക്കിയ ശേഷം</td><td>TF-IDF + logistic</td><td>shortcut വാക്കുകൾ, sparse matrix</td><td>മാർഗനിർദേശം മാത്രം</td></tr>
+      <tr><td>Image</td><td>patient/subject/camera</td><td>pretrained backbone + linear head</td><td>augmentation train-ൽ മാത്രം, background/watermark shortcut</td><td>മാർഗനിർദേശം മാത്രം</td></tr>
+      <tr><td>Audio</td><td>song/speaker/session</td><td>handcrafted ഫീച്ചറുകൾ (MFCC), പിന്നെ pretrained embeddings + linear probe (അല്ലെങ്കിൽ log-mel + ലളിത model)</td><td>ഒരു recording മുറിച്ച് രണ്ട് വശത്തും ഇടരുത്</td><td>മാർഗനിർദേശം മാത്രം</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="cap">Graph ഇപ്പോൾ ഉൾപ്പെടുത്തിയിട്ടില്ല. തീരുമാനത്തിന് ശേഷം reward കിട്ടുന്ന ജോലികൾക്ക് (reinforcement learning): ആദ്യം contextual bandit, RL പിന്നീട് മാത്രം; ടെസ്റ്റ് ചെയ്ത scripts ഇല്ല, ഓഫ്‌ലൈൻ വിലയിരുത്തൽ കഠിനം [65][66]. തിരഞ്ഞെടുത്ത action-ന്റെ probability ഓരോ തവണയും log ചെയ്യണം; പഴയ policy, പുതിയ policy തിരഞ്ഞെടുക്കുന്ന actions പരീക്ഷിച്ചിരിക്കണം; reward വൈകിയാൽ ഈ estimates തെറ്റിക്കാം, ചെറിയ നേട്ടം offline കണ്ടെത്താനാകില്ല [73]. Action ഭാവി സാഹചര്യങ്ങളെ മാറ്റുന്നില്ലെങ്കിൽ contextual bandit മതി; മാറ്റുന്നെങ്കിൽ അത് full RL. ഡാറ്റ കാലക്രമേണ മാറുന്നെങ്കിൽ അത് RL അല്ല: പുതിയ ഡാറ്റയിൽ വീണ്ടും ട്രെയിൻ ചെയ്യുക, ഏറ്റവും പുതിയ സമയ ഭാഗത്ത് (random അല്ല) പഴയ മോഡലുമായി C6 താരതമ്യം. ഒരു തുടക്ക default ആയി schedule അനുസരിച്ച് retrain, drift detectors നിരീക്ഷണത്തിന്: ഒരു simulation പഠനത്തിൽ schedule retrain, trigger-based-നെ മറികടന്നു (recurring drift ഒഴികെ) [74]. നിരീക്ഷണത്തിന് labels വേണം, label വൈകുന്നത് പരിഗണിക്കുക.</p>
+</section>
+
+<section class="card">
+  <h2>പരിമിതികൾ</h2>
+  <ol class="steps">
+    <li>Tabular, time series, clustering എന്നിവയ്ക്ക് മാത്രമേ scripts ഉള്ളൂ, അതും synthetic data-യിൽ മാത്രം പരീക്ഷിച്ചവ. ബാക്കി module-കൾക്ക് scripts ഇല്ല. Skill ആ കാര്യം ഉപയോക്താവിനോട് പറയാൻ നിർദേശിക്കുന്നു.</li>
+    <li>Time series-ൽ അടുത്തടുത്ത windows ഓവർലാപ്പ് ചെയ്യുന്നതിനാൽ interval ശുഭാപ്തിപരമായിരിക്കും; ബ്ലോക്ക് resampling ഇത് ഭാഗികമായേ കുറയ്ക്കൂ. അന്തിമ തീരുമാനം frozen test കാലയളവിൽ. Identical-model ലളിത പരീക്ഷണത്തിൽ 40-ൽ 0 ACCEPT; ശരിക്കുള്ള false-accept നിരക്ക് അളന്നിട്ടില്ല.</li>
+    <li>ഡീപ് ലേണിംഗ് (C11) നിയമം മാത്രമാണ്; neural-network scripts ഉണ്ടാക്കിയിട്ടില്ല, പരീക്ഷിച്ചിട്ടുമില്ല. ഉറവിടങ്ങൾ search സംഗ്രഹങ്ങളും പലതും arXiv preprints-ഉം ആണ്; ഡാറ്റ വലുപ്പത്തിന് ഉറച്ച സംഖ്യ ഇല്ല.</li>
+    <li>Prompt-ലെ 14 ഇനങ്ങൾ ടാബുലറിന് മാത്രമാണ്; മറ്റ് തരങ്ങൾക്ക് Skill ടാബിലെ router ഉപയോഗിക്കുക.</li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>ടാബുകൾ എവിടെ എന്ത്</h2>
+  <ol class="steps">
+    <li><b>ആമുഖം:</b> ആശയം, ഘട്ടം 0 router, prediction അല്ലെങ്കിൽ വിശദീകരണം, module പട്ടിക, പരിമിതികൾ.</li>
+    <li><b>Core:</b> C1 മുതൽ C11 വരെ, metric തിരഞ്ഞെടുക്കൽ, hyperparameter tuning (AutoML ഇല്ലെങ്കിൽ), പുതിയ രീതികളുടെ gate (C10), ഡീപ് ലേണിംഗും transfer-ഉം (C11).</li>
+    <li><b>Modules:</b> ടാബുലർ ലൂപ്പും assumption checks-ഉം, clustering, ഓരോ തരത്തിനും ഗവേഷണ മുൻവ്യവസ്ഥകൾ.</li>
+    <li><b>Scripts:</b> compare_metric, check_assumptions, ts_backtest, cluster_check; copy ബട്ടണോടെ.</li>
+    <li><b>Agent:</b> Coding agent-ന് prompt, skill രൂപരേഖ, SKILL.md.</li>
+    <li><b>ഉറവിടങ്ങൾ:</b> 74 ഉറവിടങ്ങൾ, Azure AutoML താരതമ്യം.</li>
+  </ol>
+</section>
+
+</div>
+
+<div class="panel" id="p-core" role="tabpanel" aria-labelledby="t-core" hidden>
+
+<section class="card">
+  <h2>Common core: എല്ലാ module-നും (C1 മുതൽ C11 വരെ)</h2>
+  <p class="sub">ഈ നമ്പറുകൾ SKILL.md-ലെ നമ്പറുകൾ തന്നെ. Clustering (target ഇല്ല): C1 ലക്ഷ്യം + സ്ഥിരത + ഉപയോഗക്ഷമത ആകും; C2, C6-ലെ ACCEPT നിയമം, label ഉള്ള frozen-test metric എന്നിവ ബാധകമല്ല; C3 (ഒരു വരി രണ്ട് സെറ്റിൽ വരരുത്), C4, C8, C9 ബാധകം. Time series: C3, C7 സമയക്രമം അനുസരിച്ച്.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>#</th><th>ഘട്ടം</th><th>എന്ത്</th></tr></thead>
+    <tbody>
+      <tr><td>C1</td><td>Metric</td><td>ഒരു primary metric, പരമാവധി 2 guard (പരിധിയോടെ), കുറഞ്ഞ gain. കാരണവും assumptions-ഉം <code>decisions.md</code>-ൽ, ഒരു score-ഉം കാണും മുമ്പ്. താഴെയുള്ള "metric തിരഞ്ഞെടുക്കൽ" കാർഡ് കാണുക.</td></tr>
+      <tr><td>C2</td><td>Threshold</td><td>ഓരോ model-നും validation-ൽ, ചെലവ് അല്ലെങ്കിൽ പരിധി അനുസരിച്ച്. ഒരിക്കലും 0.5 അല്ല.</td></tr>
+      <tr><td>C3</td><td>Split</td><td>ബന്ധമുള്ളവ ഇരുവശത്തും വരാതെ, group അല്ലെങ്കിൽ സമയം അനുസരിച്ച്; ഏകദേശം 20% frozen test വേറെ ഫോൾഡറിൽ, <code>eval_test.py</code> മാത്രം ഒരിക്കൽ വായിക്കും (ഇത് agent ഓരോ project-ലും എഴുതണം, bundle ചെയ്തിട്ടില്ല).</td></tr>
+      <tr><td>C4</td><td>Leakage</td><td>ഉത്തരം ചോരുന്നതോ ഫലം അറിഞ്ഞ ശേഷം മാത്രം ഉണ്ടാകുന്നതോ ആയ ഫീച്ചറുകൾ പട്ടികയാക്കി, നിലനിർത്തുംമുമ്പ് ചോദിക്കുക.</td></tr>
+      <tr><td>C5</td><td>Baseline</td><td>ആദ്യം constant അല്ലെങ്കിൽ naive, പിന്നെ ലളിത model; ഒരു model അതിനെ ജയിക്കണം.</td></tr>
+      <tr><td>C6</td><td>താരതമ്യം</td><td>Group/സമയക്രമ cross-validation. <code>compare_programs.py</code> (per-row score) അല്ലെങ്കിൽ <code>compare_metric.py</code> (AUC, PR AUC, recall, precision, F-beta, top-k); <code>--min-gain</code>, <code>--n-candidates</code>. ACCEPT ആയതും guard പരിധി പാലിക്കുന്നതും മാത്രം; INCONCLUSIVE എന്നാൽ "വ്യത്യാസമില്ല" എന്നല്ല. Hyperparameter tuning: ചുവടെയുള്ള tuning കാർഡ് കാണുക [58]–[64], [67]–[71].</td></tr>
+      <tr><td>C7</td><td>Frozen test</td><td>ഒരിക്കൽ, baseline-നും തിരഞ്ഞെടുത്ത model-നും: interval-ഓടെ primary metric, guard metrics, subgroup തെറ്റുകൾ (വിവരത്തിന് മാത്രം). Time series-ൽ അവസാന കാലയളവ്.</td></tr>
+      <tr><td>C8</td><td>രേഖയും റിപ്പോർട്ടും</td><td><code>decisions.md</code>: ഓരോ തീരുമാനത്തിനും ബദലുകൾ, തെളിവ്, കാരണം. <code>report.html</code> ഫലഫയലുകളിൽ നിന്ന്, കൈകൊണ്ട് എഴുതിയ സംഖ്യകളില്ലാതെ (<code>make_report.py</code> agent എഴുതണം). നിരസിച്ചതും INCONCLUSIVE ഉം ഉൾപ്പെടുത്തുക.</td></tr>
+      <tr><td>C9</td><td>Test സംരക്ഷണം</td><td>ഉപയോക്താവിനോട് പറയാതെ test rows/labels മാറ്റരുത്.</td></tr>
+      <tr><td>C10</td><td>പുതിയ രീതികൾ</td><td>Foundation models, conformal തുടങ്ങിയവ ഒരു gate വഴി മാത്രം; താഴെയുള്ള C10 കാർഡ് കാണുക.</td></tr>
+      <tr><td>C11</td><td>ഡീപ് ലേണിംഗ്, transfer</td><td>അവസാന മാർഗം, ഡിഫോൾട്ട് അല്ല; വ്യവസ്ഥകളോടെ; താഴെയുള്ള C11 കാർഡുകൾ കാണുക. Frozen pretrained ഫീച്ചറുകൾ + linear probe baseline ഘട്ടമാണ്, ഡീപ് ലേണിംഗ് ഘട്ടമല്ല.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="cap">പ്രക്രിയ (C3 മുതൽ C8 വരെ ഒപ്പം): sub-agents ഉണ്ടെങ്കിൽ വേറെ roles: data auditor (പരിശോധിച്ച് split ചെയ്യും, അന്തിമ model fit ചെയ്യില്ല), modeler (test split തൊടില്ല), സ്വതന്ത്ര reviewer. പരമാവധി 2 finalists, training split-ൽ മാത്രം tune (C6 tuning കാർഡ് കാണുക). അന്തിമ test-ൽ classifier-ന് calibration-ഉം train-test വ്യത്യാസവും. പുതിയ data വന്നാൽ refit, മുഴുവൻ suite വീണ്ടും ഓടിച്ച് regressions നോക്കുക, scores log ചെയ്യുക.</p>
+</section>
+
+<details class="card"><summary><h2>Problem statement-ൽ നിന്ന് metric തിരഞ്ഞെടുക്കൽ</h2></summary>
+  <p class="sub">Model തിരയും മുമ്പ്. Classification-നുള്ളിൽ തന്നെ binary, multiclass, multilabel, ordinal, imbalanced, cost-sensitive, probability estimation, ranking/top-k എന്നിങ്ങനെ ഉപ-ജോലികളുണ്ട്; ഓരോന്നിനും വ്യത്യസ്ത metric ആണ് ശരി.</p>
+  <h2 style="margin-top:14px">ചോദിക്കേണ്ട ചോദ്യങ്ങൾ</h2>
+  <ol class="steps">
+    <li><b>ഏത് തെറ്റ് കൂടുതൽ ചെലവേറിയത്?</b> ശരിയായ positive നഷ്ടപ്പെടുന്നതോ (false negative: churn ആകാനുള്ളയാളെ വിടുക), തെറ്റായി positive പറയുന്നതോ (false positive: ആവശ്യമില്ലാത്ത ഓഫർ)? ഏകദേശം എത്ര മടങ്ങ്?</li>
+    <li><b>Output എങ്ങനെ ഉപയോഗിക്കും?</b> yes/no തീരുമാനം, ഏറ്റവും സാധ്യതയുള്ള ഏതാനും പേരെ തിരഞ്ഞെടുക്കൽ (ranking), അതോ probability നേരിട്ട് (വില, risk)?</li>
+    <li><b>Positive എത്ര അപൂർവ്വം?</b> (class balance)</li>
+    <li><b>ശേഷിയുടെ പരിധി:</b> ഒരു മാസം ഇത്ര പേരെ മാത്രമേ ബന്ധപ്പെടാൻ പറ്റൂ എന്നുണ്ടോ?</li>
+    <li><b>Threshold സ്ഥിരമാണോ</b> അതോ ബിസിനസ് അനുസരിച്ച് മാറുമോ?</li>
+  </ol>
+  <p class="cap">Problem statement-ൽ ഉത്തരം ഇല്ലെങ്കിൽ ഉപയോക്താവിനോട് ചോദിക്കുക. ഊഹിക്കുകയാണെങ്കിൽ ഊഹം <code>decisions.md</code>-ൽ എഴുതുക.</p>
+
+  <h2 style="margin-top:18px">സാഹചര്യം → metric</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>സാഹചര്യം</th><th>Primary metric</th><th>Guard metric</th><th>കാരണം</th></tr></thead>
+    <tbody>
+      <tr><td>Churn, ബന്ധപ്പെടാൻ ശേഷി പരിമിതം</td><td>precision@k, recall@k (ഉദാ. മുകളിലെ 10%)</td><td>calibration</td><td>ശേഷി നിശ്ചിതമായതിനാൽ പട്ടികയുടെ മുകൾഭാഗത്തിന്റെ ഗുണം മാത്രം പ്രധാനം</td></tr>
+      <tr><td>Churn, ബന്ധപ്പെടൽ ചെലവ് കുറവ്, churner-നെ നഷ്ടപ്പെടുന്നത് ചെലവേറിയത്</td><td>recall (sensitivity) അല്ലെങ്കിൽ F-beta (beta &gt; 1)</td><td>precision-ന്റെ കുറഞ്ഞ പരിധി</td><td>False negative-ന് ഭാരം കൂടുതൽ</td></tr>
+      <tr><td>Fraud, രോഗ screening</td><td>recall, specificity-ന്റെ പരിധിയോടെ</td><td>false alarm എണ്ണം</td><td>നഷ്ടപ്പെട്ട positive ആണ് ഏറ്റവും ചെലവേറിയത്</td></tr>
+      <tr><td>Spam block, ശിക്ഷ/തടയൽ തീരുമാനം</td><td>precision</td><td>recall</td><td>തെറ്റായ positive ആണ് ചെലവേറിയത്</td></tr>
+      <tr><td>Threshold ഇല്ലാതെ ranking ഗുണം, ഏകദേശം balanced</td><td>ROC AUC</td><td>calibration</td><td>ഒരു threshold-നെ ആശ്രയിക്കുന്നില്ല</td></tr>
+      <tr><td>Positive അപൂർവ്വം, ranking</td><td>PR AUC (average precision)</td><td>recall@k</td><td>അപൂർവ്വ positive-കളിൽ ROC AUC ഉയർന്നു കാണപ്പെടാം</td></tr>
+      <tr><td>Probability നേരിട്ട് ഉപയോഗിക്കുന്നു (വില, risk)</td><td>log loss അല്ലെങ്കിൽ Brier</td><td>calibration plot</td><td>AUC probability ശരിയാണോ എന്ന് നോക്കുന്നില്ല</td></tr>
+      <tr><td>Balanced classes, തെറ്റുകളുടെ ചെലവ് തുല്യം</td><td>accuracy</td><td>class-wise recall</td><td>ലളിതം; imbalanced-ൽ വഴിതെറ്റിക്കും (ഭൂരിപക്ഷം മാത്രം പറഞ്ഞാലും 99% വരാം)</td></tr>
+      <tr><td>Multiclass</td><td>macro-F1 (classes തുല്യ പ്രധാനം) അല്ലെങ്കിൽ class-wise recall</td><td>confusion matrix</td><td>ചെറിയ classes ഒഴിവാകാതിരിക്കാൻ</td></tr>
+      <tr><td>Regression</td><td>MAE (യൂണിറ്റിൽ, outliers-ന് കുറവ് സ്വാധീനം) അല്ലെങ്കിൽ RMSE (വലിയ തെറ്റുകൾ ചെലവേറിയത്)</td><td>bias, residual plot</td><td>MAPE പൂജ്യത്തിനടുത്ത് മൂല്യങ്ങളിൽ പ്രശ്നമാകും</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 style="margin-top:18px">നിയമങ്ങൾ</h2>
+  <ol class="steps">
+    <li><b>ഒരു primary metric മാത്രം തീരുമാനിക്കും.</b> Guard metrics (പരമാവധി 2) മോശമാകാൻ പാടില്ലാത്ത പരിധിയോടെ. ബാക്കിയെല്ലാം വിവരത്തിന് മാത്രം. <span class="why">(ഒരുപാട് metrics നോക്കി ഇഷ്ടമുള്ളത് തിരഞ്ഞെടുക്കാതിരിക്കാൻ.)</span></li>
+    <li><b>Threshold:</b> Model probability തരും, threshold നമ്മൾ തീരുമാനിക്കണം. Validation/cross-validation-ൽ, ഓരോ model-നും, expected cost കുറയ്ക്കുന്നതോ പരിധി (ഉദാ. recall ≥ 0.8-ൽ പരമാവധി precision) പാലിക്കുന്നതോ ആയി; test കാണും മുമ്പ് ഉറപ്പിക്കുക. <span class="why">(0.5 ഏകപക്ഷീയമാണ്, imbalanced data-യിൽ വളരെ തെറ്റാകും.)</span></li>
+    <li><b>Statistical താരതമ്യം metric അനുസരിച്ച്:</b> per-row score-ന്റെ ശരാശരി ആയവ (accuracy, Brier, log loss, ചെലവ്) <code>compare_programs.py</code>-ൽ; AUC, PR AUC, recall, precision, F-beta, top-k <code>compare_metric.py</code>-ൽ. <span class="why">(ഈ metrics പല rows-ന്റെ ശരാശരിയായി എഴുതാൻ പറ്റില്ല, അതിനാൽ metric തന്നെ group-അനുസരിച്ച് resample ചെയ്യണം.)</span></li>
+    <li><b>ചെലവ് അറിയാമെങ്കിൽ:</b> ഓരോ row-ന്റെയും ചെലവ് (false negative = a, false positive = b, ശരി = 0) score ആക്കി <code>compare_programs.py</code>-ൽ താരതമ്യം ചെയ്യാം. <span class="why">(ബിസിനസ് ചെലവ് നേരിട്ട് അളക്കുന്നത് ഏറ്റവും സത്യസന്ധം.)</span></li>
+  </ol>
+</details>
+
+<section class="card">
+  <h2>Hyperparameter tuning: AutoML ഇല്ലെങ്കിൽ (C6-ന്റെ ഭാഗം)</h2>
+  <p class="sub">Grid search, random search, bootstrap/repeated പരിശോധന എന്നിവ ഉപയോഗിക്കാം, പക്ഷേ ഒരു അപകടമുണ്ട്: ധാരാളം configurations നോക്കി ഏറ്റവും മികച്ച score എടുത്താൽ ആ score ശുഭാപ്തിപരമായമാകും. അതിനാൽ search-ഉം വിലയിരുത്തലും വേർതിരിക്കണം. ചുവടെ പഠനങ്ങൾ പറയുന്നതും, ഞങ്ങളുടെ സ്വന്തം നിയമങ്ങളും വേർതിരിച്ച് കൊടുത്തിരിക്കുന്നു.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>രീതി</th><th>എപ്പോൾ</th><th>പറഞ്ഞത്</th></tr></thead>
+    <tbody>
+      <tr><td>Grid search</td><td>1–2 parameters മാത്രം (ഞങ്ങളുടെ നിയമം)</td><td>Parameters കൂടുംതോറും grid-ലെ ശ്രമങ്ങൾ വേഗം പെരുകും [59]</td></tr>
+      <tr><td>Random search</td><td>ലളിത baseline; കുറച്ച് parameters മാത്രം പ്രധാനമാകുമ്പോൾ</td><td>Grid-നേക്കാൾ കാര്യക്ഷമമെന്ന് പഠനം [58]; ഉയർന്ന dimension-ൽ പലപ്പോഴും വളരെ മികച്ചത് [59][60]</td></tr>
+      <tr><td>Bayesian (Optuna, TPE)</td><td><b>ശുപാർശ:</b> 3+ parameters, അല്ലെങ്കിൽ ഓരോ fit-ഉം സാവധാനമാകുമ്പോൾ (ഞങ്ങളുടെ നിയമം); trial budget നിശ്ചയിക്കുക, ഉദാ. 50–100, ചെറിയ ഡാറ്റയിൽ കുറവ്</td><td>Tree-boosting-ൽ TPE-ക്ക് random, grid എന്നിവയേക്കാൾ നല്ല accuracy-time ബാലൻസ്, Hyperband ദുർബലം: ഒരു പഠനം, tree boosting മാത്രം [67]. Optuna എപ്പോഴും random-നേക്കാൾ മികച്ചതെന്ന് ഉറവിടം പറയുന്നില്ല. നിയമങ്ങൾ ഒന്നുതന്നെ</td></tr>
+      <tr><td>Repeated CV (search-നുള്ളിൽ)</td><td>ചെറിയ ഡാറ്റയിൽ പ്രത്യേകിച്ച്; ചെലവ് കൂടും, trials കുറയ്ക്കുക</td><td>ഒരു holdout split-നേക്കാൾ repeated CV overtuning കുറയ്ക്കുന്നു [68]; grouped ഡാറ്റയ്ക്ക് shuffled GroupKFold</td></tr>
+      <tr><td>Tune ആദ്യം, model മാറ്റുന്നത് പിന്നെ</td><td>Boosting vs neural net തീരുമാനിക്കുന്നതിന് മുമ്പ്</td><td>176 ഡാറ്റാസെറ്റ് പഠനത്തിൽ CatBoost-ന് 30 random trials, ഏകദേശം മൂന്നിലൊന്ന് ഡാറ്റാസെറ്റിൽ model തിരഞ്ഞെടുക്കുന്നതിനേക്കാൾ ഗുണം ചെയ്തു [69]</td></tr>
+      <tr><td>Pre-tuned defaults</td><td>search-ന് ബജറ്റ് ഇല്ലാത്തപ്പോൾ</td><td>ഇവ library defaults-നേക്കാൾ മികച്ചത്, പക്ഷേ പൂർണ്ണ tuning-ന് തുല്യമല്ല [70]</td></tr>
+      <tr><td>LLM tuning advisors</td><td>ഇപ്പോൾ ഒഴിവാക്കുക</td><td>8 tabular benchmarks-ലെ ഒരു പഠനത്തിൽ അവയുടെ ഗുണം default setting-ൽ നിന്നാണ്, advisor-ൽ നിന്നല്ല [71]</td></tr>
+      <tr><td>Nested CV</td><td>ചെറിയ ഡാറ്റ, ധാരാളം configurations, അന്തിമ കണക്ക് റിപ്പോർട്ട് ചെയ്യുമ്പോൾ</td><td>ഒരേ CV കൊണ്ട് തിരഞ്ഞെടുക്കുകയും വിലയിരുത്തുകയും ചെയ്താൽ ശുഭാപ്തിപരമായ bias; ഇത് ഡാറ്റ ചെറുതാകുമ്പോഴും കൂടുതൽ tune ചെയ്യുമ്പോഴും കൂടും [59][61]</td></tr>
+      <tr><td>Flat CV</td><td>Algorithm തിരഞ്ഞെടുക്കാൻ മാത്രം</td><td>115 ഡാറ്റാസെറ്റുകളിൽ algorithm തിരഞ്ഞെടുക്കാൻ nested CV പലപ്പോഴും അമിതമെന്ന് ഒരു പഠനം [62]; എങ്കിലും അതിന്റെ score ശുഭാപ്തിപരമാണ്, റിപ്പോർട്ട് ചെയ്യരുത് (ഞങ്ങളുടെ നിയമം)</td></tr>
+      <tr><td>Grouped ഡാറ്റ</td><td>ഒരേ patient/song/author-ന് പല വരികൾ</td><td>ക്ലസ്റ്റർ ഘടന കൊണ്ടുള്ള ശുഭാപ്തിപരമായ bias വേറെയും ഉണ്ടാകാം [63]; അതിനാൽ search-ലും GroupKFold</td></tr>
+      <tr><td>Time series</td><td>സമയക്രമമുള്ള ഡാറ്റ</td><td>Rolling splits ഉപയോഗിക്കുക; ഒരു ഗവേഷണ ഉദാഹരണം TimeSeriesSplit + Optuna ഉപയോഗിച്ചു [64], ഇത് മാനദണ്ഡമല്ല. Lag ഫീച്ചറുകൾക്ക് train-validation ഇടയിൽ gap ഇടുക, <code>ts_backtest.py</code>-ന്റെ rolling origins-ൽ tune ചെയ്യുക (ഞങ്ങളുടെ നിയമം)</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ol class="steps">
+    <li><b>Search:</b> പരമാവധി 2 finalists. 1–2 parameters: ചെറിയ grid; 3+ അല്ലെങ്കിൽ സാവധാനമുള്ള fit: Optuna (TPE), നിശ്ചിത trial budget; random search ലളിത baseline. Preprocessing ഓരോ fold-ന്റെ ഉള്ളിൽ pipeline ആയി; Training split-ലെ grouped/സമയക്രമ folds-ൽ മാത്രം; test തൊടില്ല.</li>
+    <li><b>വിലയിരുത്തൽ:</b> Search-ന്റെ മികച്ച score ACCEPT-ന് തെളിവല്ല. Nested CV (ഉള്ളിലെ loop tune, പുറത്തെ loop വിലയിരുത്തൽ) അല്ലെങ്കിൽ validation block (training split-ൽ നിന്ന് എടുത്ത group/സമയ ഭാഗം, test-ൽ നിന്നല്ല) ഉപയോഗിക്കുക; അതിലെ scores compare script-ൽ കൊടുക്കുക. Tune ചെയ്ത ശേഷം TabPFN/MLP താരതമ്യം tuned boosting-നോട് വീണ്ടും, പിന്നെ training split മുഴുവനിൽ refit.</li>
+    <li><b>രേഖ:</b> പരീക്ഷിച്ച configurations-ന്റെ എണ്ണം <code>decisions.md</code>-ൽ എഴുതുക (സുതാര്യതയ്ക്ക്). <code>--n-candidates</code> എന്നത് unseen ഡാറ്റയിൽ താരതമ്യം ചെയ്യുന്ന tuned മോഡലുകളുടെ എണ്ണം (പരമാവധി 2) ആയിരിക്കണം, trials-ന്റെ എണ്ണമല്ല: Bonferroni തിരുത്തലിൽ 100 കൊടുത്താൽ interval വളരെ വീതിയേറി എപ്പോഴും INCONCLUSIVE ആകും. Seeds fix ചെയ്യുക, Optuna study സേവ് ചെയ്യുക, library versions രേഖപ്പെടുത്തുക.</li>
+    <li><b>Bootstrap/repeated പരിശോധന:</b> Compare scripts ഇപ്പോഴേ group bootstrap interval തരുന്നു; stochastic മോഡലുകൾക്ക് പല seeds; clustering-ന് subsample സ്ഥിരത. അതിനാൽ അധിക bootstrap loop വേണ്ട.</li>
+    <li><b>സാധാരണ രീതികൾ (ഈ പഠനങ്ങളിൽ നിന്നല്ല):</b> Early stopping inner split-ൽ, evaluation fold-ൽ അല്ല; fit സാവധാനമെങ്കിൽ Optuna pruning; C1 primary metric-ൽ tune (rare positives: PR AUC അല്ലെങ്കിൽ log loss), threshold inner loop-ൽ; probabilities ഉപയോഗിക്കുന്നെങ്കിൽ calibrate.</li>
+  </ol>
+  <p class="cap">ഇത് search സംഗ്രഹങ്ങളിൽ നിന്നാണ്; പൂർണ്ണ പേപ്പറുകൾ വായിച്ചിട്ടില്ല. [64] ഒരു ഗവേഷണ ഉദാഹരണം മാത്രമാണ്, മാനദണ്ഡമല്ല.</p>
+</section>
+
+<section class="card">
+  <h2>പുതിയ രീതികൾ: സ്വീകരിക്കാനുള്ള വ്യവസ്ഥ (C10)</h2>
+  <p class="sub">ഒരു churn പഠനത്തിൽ tuning, TabPFN-മായുള്ള വിടവിന്റെ ഏകദേശം മൂന്നിലൊന്ന് ഇല്ലാതാക്കി [72]; അതിനാൽ library defaults-നോടല്ല, tuned gradient boosting-നോട് താരതമ്യം ചെയ്യുക. ഒരു പുതിയ രീതി ചേർക്കണമെങ്കിൽ നാല് വ്യവസ്ഥകളും പാലിക്കണം: (1) പേപ്പറിലോ benchmark-ലോ രേഖപ്പെടുത്തിയത്, (2) അതേ split-ലും താരതമ്യ script-ലും baseline-നെ ജയിക്കുന്നത്, (3) license, data privacy പരിശോധിച്ചത്, (4) pretrained ആണെങ്കിൽ നമ്മുടെ ഡാറ്റ pretraining-ൽ ഇല്ലെന്ന് ഉറപ്പാക്കിയത്. ഇല്ലെങ്കിൽ <code>decisions.md</code>-ൽ കാരണം എഴുതി ഒഴിവാക്കുക.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>രീതി</th><th>എവിടെ</th><th>പറഞ്ഞത്</th><th>ശ്രദ്ധിക്കേണ്ടത്</th></tr></thead>
+    <tbody>
+      <tr><td>TabPFN</td><td>Tabular</td><td>TabPFN-2.5 50,000 വരികൾ, 2,000 ഫീച്ചറുകൾ വരെ; TabArena-യിൽ മുന്നിൽ (ഈ തിയതിയിലെ സ്ഥിതി, മാറാം) [13][14]</td><td>Benchmarks i.i.d. split-ൽ [15]; group/time split-ൽ സ്വയം പരീക്ഷിക്കുക. <code>tabpfn-client</code> cloud ആണ്, <code>tabpfn</code> local; ഔദ്യോഗിക ഡാറ്റയ്ക്ക് local മാത്രം, license പരിശോധിക്കുക.</td></tr>
+      <tr><td>Boosting + ensembling</td><td>Tabular</td><td>Gradient-boosted trees ഇപ്പോഴും ശക്തം; ഡീപ് ലേണിങ് ensembling-ഓടെ അടുത്തെത്തി, ചെറിയ ഡാറ്റയിൽ foundation models മുന്നിൽ [13]</td><td>Validation-ൽ overfit ചെയ്യുന്ന ensembles ശ്രദ്ധിക്കുക</td></tr>
+      <tr><td>Forecasting foundation models</td><td>Time series</td><td>Contamination ശ്രദ്ധിച്ച benchmark-ൽ പല മോഡലുകളും tuned statistical മോഡലുകളെ zero-shot-ൽ മറികടക്കുന്നു [4]</td><td>Pretraining ഡാറ്റ പൂർണമായി അറിയാത്തതിനാൽ ചോർച്ച പരിശോധിക്കാൻ പ്രയാസം [4][5]</td></tr>
+      <tr><td>Frozen pretrained features + linear probe</td><td>Image, audio</td><td>DINOv2 പോലുള്ളവ fine-tuning ഇല്ലാതെ ഉപയോഗിക്കാം [16]; audio-യ്ക്ക് BEATs, CLAP പോലുള്ള encoders linear probe-ൽ വിലയിരുത്തുന്നു [17]</td><td>ഒരു encoder ഒരു benchmark-ൽ ജയിച്ചാൽ എല്ലായിടത്തും ജയിക്കണമെന്നില്ല; കുറഞ്ഞത് രണ്ടെണ്ണം താരതമ്യം ചെയ്യുക</td></tr>
+      <tr><td>Conformal prediction</td><td>എല്ലാം</td><td>Calibration set വേറെ വെച്ച് ഉറപ്പുള്ള coverage-ഓടെ prediction sets [18][19]</td><td>ഉറപ്പ് exchangeability ഉണ്ടെങ്കിൽ മാത്രം; group/time ഘടന ഇത് തകർക്കും, അതിനാൽ ഇപ്പോൾ ഒരു ഓപ്ഷൻ മാത്രം, script ഇല്ല</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>ഡീപ് ലേണിംഗ്: ആദ്യം ഒഴിവാക്കുക, വ്യവസ്ഥകൾ പാലിച്ചാൽ മാത്രം (C11)</h2>
+  <p class="sub">ലളിത രീതികൾ ആദ്യം. ഡീപ് ലേണിംഗ് ഇതെല്ലാം ശരിയാകുമ്പോൾ മാത്രം: (1) ലളിതവും ശക്തവുമായ classical മോഡലുകളും frozen pretrained features-ഉം അതേ split-ൽ C6 വഴി താരതമ്യം ചെയ്തു, ബാക്കിയുള്ള വ്യത്യാസം പ്രധാനമാണ്; (2) ഡാറ്റ ചേരുന്നതാണ്: ഈ തരത്തിന് ധാരാളം ഡാറ്റ, ബന്ധമുള്ള ധാരാളം series, അല്ലെങ്കിൽ pretrained മോഡൽ; ചെറിയ ഡാറ്റയിൽ frozen features അല്ലെങ്കിൽ linear probe മാത്രം; (3) compute, സമയച്ചെലവ് ഉപയോക്താവ് സമ്മതിച്ചു; (4) കുറഞ്ഞത് 5 seeds, ശരാശരിയും വ്യത്യാസവും റിപ്പോർട്ട് ചെയ്യുക, per-row score ശരാശരിയെടുത്ത ശേഷം compare script; (5) ചോർച്ച, license, privacy പരിശോധന (C10 പോലെ); (6) frozen test ഒരിക്കൽ മാത്രം. ഇല്ലെങ്കിൽ <code>decisions.md</code>-ൽ കാരണം എഴുതി ഒഴിവാക്കുക. Frozen pretrained ഫീച്ചറുകൾ + linear probe baseline ഘട്ടമാണ്; fine-tuning, network പരിശീലനം, neural forecaster എന്നിവയാണ് ഡീപ് ലേണിംഗ് ഘട്ടം; TabPFN C10 വഴി.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Module</th><th>ആദ്യം</th><th>ഡീപ് ലേണിംഗ് എപ്പോൾ</th><th>പറഞ്ഞത്</th></tr></thead>
+    <tbody>
+      <tr><td>Tabular</td><td>Linear, boosting, ചെറിയ ഡാറ്റയ്ക്ക് TabPFN</td><td>വലിയ ഡാറ്റ, ensembling-ഓടെ MLP/ResNet</td><td>Skewed, irregular ഫീച്ചറുകളിൽ boosting വളരെ മികച്ചത്; ഡീപ് ലേണിംഗ് "ആവശ്യമുള്ളതെല്ലാം" അല്ല [32][33]</td></tr>
+      <tr><td>Time series</td><td>Naive, seasonal naive, ETS/ARIMA</td><td>ബന്ധമുള്ള ധാരാളം series ഉള്ളപ്പോൾ global മോഡൽ</td><td>Global RNN/LGBM ഗുണം ചെയ്യുന്നത് ധാരാളം series ഉള്ളപ്പോൾ; RNN "silver bullet" അല്ല, പല സാഹചര്യത്തിലും മത്സരക്ഷമം [34][35]</td></tr>
+      <tr><td>Text</td><td>TF-IDF + logistic regression, പിന്നെ embeddings + logistic regression</td><td>വ്യത്യാസം ചെലവിനെ ന്യായീകരിച്ചാൽ fine-tuned transformer/LLM</td><td>ഒരു benchmark-ൽ LLM fine-tuning ശരാശരി 590 മടങ്ങ് സാവധാനം; ചില lexical ജോലികളിൽ TF-IDF + LR fine-tuned മോഡലിന്റെ ഏകദേശം 4 പോയിന്റ് താഴെ മാത്രം [40][41][42]</td></tr>
+      <tr><td>Image</td><td>Frozen features + linear probe</td><td>ചെറിയ pretrained നെറ്റ് fine-tune; scratch ധാരാളം ഡാറ്റയുള്ളപ്പോൾ മാത്രം</td><td>ചെറിയ ഡാറ്റയിൽ എല്ലാ weights-ഉം fine-tune ചെയ്താൽ overfit; ഒരു software-artifact (UML ചിത്രങ്ങൾ) പഠനത്തിൽ അവസാന ലെയർ മാത്രം ചെയ്തപ്പോൾ ചെറിയ ഡാറ്റയിലും ഏകദേശം 90% [39]; ചെറിയ ഡാറ്റയിൽ scratch ViT transferred മോഡലിന് അടുത്തെത്തില്ല [37][38]</td></tr>
+      <tr><td>Audio</td><td>Handcrafted ഫീച്ചറുകൾ (MFCC പോലുള്ളവ) + ലളിത classifier, frozen embeddings + linear probe</td><td>അതിനുശേഷം മാത്രം encoder fine-tune; beat, onset പോലുള്ളവയ്ക്ക് തയ്യാറായ pretrained ടൂളുകൾ</td><td>Limited data-യിൽ ചില ജോലികളിൽ handcrafted ഫീച്ചറുകൾ learned representations-നെ മറികടന്നു [46]; ഒരു tag-ന് 20 ഉദാഹരണം കൊണ്ട് pretrained ഫീച്ചറുകൾ + linear മോഡൽ state-of-the-art-ന് അടുത്ത് [47]; ചെറിയ ഡാറ്റയിൽ transfer learning ശക്തം [48]; ചെറിയ ശബ്ദസംഭവങ്ങൾക്ക് global pooling linear probe-നെ കുറച്ചുകാണിക്കാം [49]; madmom പോലുള്ള ലൈബ്രറികളിൽ beat/onset neural ആണ് [50]</td></tr>
+      <tr><td>Clustering</td><td>k-means, GMM, agglomerative, HDBSCAN</td><td>Text, image, audio: pretrained embeddings-ൽ classic രീതി; ഡീപ് clustering classic രീതി സ്ഥിരത പരിശോധനയിൽ പരാജയപ്പെട്ടാൽ മാത്രം</td><td>Pretrained embeddings-ൽ k-means/agglomerative ക്ലസ്റ്റർ ചെയ്യുന്നത് പഠിച്ചിട്ടുണ്ട് [56][57]; ഡീപ് clustering മാത്രം മികച്ചതെന്ന് ഉറപ്പില്ല. ക്രമം (classic ആദ്യം) എന്റെ നിർദേശം.</td></tr>
+      <tr><td>എല്ലാ ഡീപ് മോഡലിനും</td><td>Seed ഒന്നിലധികം</td><td>കുറഞ്ഞത് 5 seeds (5 എന്നത് എന്റെ തിരഞ്ഞെടുപ്പ്)</td><td>ഒരേ ക്രമീകരണത്തിലെ runs-ൽ accuracy 10.8% വരെ വ്യത്യാസപ്പെട്ടു; പഠിച്ച പേപ്പറുകളിൽ 19.5% മാത്രം ഒന്നിലധികം run ഉപയോഗിക്കുന്നു [43][44][45]</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="cap">ഡാറ്റ എത്ര വേണം എന്നതിന് ഉറവിടങ്ങളിൽ ഉറച്ച സംഖ്യ കണ്ടില്ല; അതിനാൽ learning curve (25%, 50%, 100% ഡാറ്റയിൽ പരിശീലനം) നോക്കി, curve ഇപ്പോഴും മെച്ചപ്പെടുന്നുണ്ടെങ്കിൽ മാത്രം തുടരുക (ഇത് എന്റെ നിർദേശം). ഡീപ് ലേണിംഗിന് script ഒന്നും ഉണ്ടാക്കിയിട്ടില്ല, പരീക്ഷിച്ചിട്ടുമില്ല.</p>
+</section>
+
+<section class="card">
+  <h2>Transfer learning: ഏതെല്ലാം രീതികൾക്ക് ഗുണം? എത്ര ഡാറ്റ വേണം?</h2>
+  <p class="sub">Transfer learning എന്നാൽ വേറെ വലിയ ഡാറ്റയിൽ പരിശീലിപ്പിച്ച മോഡൽ (അല്ലെങ്കിൽ അതിന്റെ embeddings) നമ്മുടെ ജോലിക്ക് ഉപയോഗിക്കൽ. Linear, logistic, trees, k-means എന്നിവയ്ക്ക് സ്വയം pretrain ചെയ്യാനാകില്ല; അവയ്ക്ക് pretrained മോഡലിന്റെ embeddings ഇൻപുട്ടായി കൊടുക്കാം (ഇത് എന്റെ സംഗ്രഹം, ചുവടെയുള്ള പഠനങ്ങൾ അതിനെ പിന്തുണയ്ക്കുന്നു). Transfer ഒരു ഊഹമല്ല, ഒരു candidate ആണ്: ഉള്ളതും ഇല്ലാത്തതും അതേ split-ൽ C6 വഴി താരതമ്യം ചെയ്യണം.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>ജോലി</th><th>എങ്ങനെ</th><th>പറഞ്ഞത്</th></tr></thead>
+    <tbody>
+      <tr><td>Linear / logistic</td><td>Pretrained embeddings ഇൻപുട്ടായി, ഉള്ളിൽ ലളിത മോഡൽ</td><td>ഒരു Bank of England working paper-ൽ 17 sentence-classification ജോലികളിൽ small LLM embeddings-ൽ logistic regression പലപ്പോഴും വലിയ മോഡലിനോട് തുല്യമോ മികച്ചതോ, ഡസൻ ഉദാഹരണങ്ങളിൽ പോലും [41]; image-ൽ frozen DINOv2 ഫീച്ചറുകൾ [16]; audio linear probe [47]</td></tr>
+      <tr><td>Computer vision</td><td>Frozen features + linear probe, പിന്നെ fine-tune</td><td>മുകളിലെ ഡീപ് ലേണിംഗ് പട്ടിക കാണുക [37][38][39]</td></tr>
+      <tr><td>Tabular (boosting)</td><td>സാധാരണ pretrain-and-reuse വഴിയില്ല</td><td>GBDT-കൾ pretrain ചെയ്ത് representations പുനരുപയോഗിക്കാൻ കഴിയില്ലെന്ന് ഒരു ഉറവിടം പറയുന്നു [53]; നിലവിലെ മോഡലിൽ നിന്ന് പരിശീലനം തുടരാൻ സാധിക്കും</td></tr>
+      <tr><td>Tabular (neural)</td><td>ബന്ധമുള്ള വലിയ ഡാറ്റയിൽ pretrain, നമ്മുടേതിൽ fine-tune; അല്ലെങ്കിൽ TabPFN</td><td>ഒരു medical test bed-ൽ downstream ഡാറ്റ കുറവായപ്പോൾ deep tabular transfer വ്യക്തമായ ഗുണം [51]; ചെറിയ ഡാറ്റയിൽ pretrained മോഡലുകൾ GBDT-യെ മറികടക്കാം, എങ്കിലും logistic regression, XGBoost പലപ്പോഴും മത്സരക്ഷമം [52]</td></tr>
+      <tr><td>Clustering</td><td>Pretrained encoder-ന്റെ embeddings-ൽ k-means/agglomerative</td><td>Pretrained self-supervised encoders കണ്ടിട്ടില്ലാത്ത ഡാറ്റയിൽ ക്ലസ്റ്റർ ചെയ്യാമോ എന്ന് പഠിച്ചിട്ടുണ്ട്; k-means-ൽ അവ shape-ന് മുൻഗണന നൽകുന്നു, നിറം, texture, എണ്ണം എന്നിവയ്ക്കല്ല [56]; ഏത് encoder എന്നത് ക്ലസ്റ്ററുകളുടെ അർഥം മാറ്റും</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ol class="steps">
+    <li><b>ഒത്തിരി ഡാറ്റ വേണോ?</b> വേണ്ട; ഒരു synthetic മാതൃകാ പഠനത്തിൽ transfer ഏറ്റവും ഗുണം ചെയ്തത് target ഡാറ്റ കുറവും ജോലികൾ തമ്മിൽ ബന്ധവും ഉള്ളപ്പോഴാണ് [55]. ഒരു ECG പഠനത്തിൽ ഡാറ്റ കൂടുമ്പോൾ ഫൈൻ-ട്യൂണിങ്ങിന്റെ ഗുണം കുറഞ്ഞു [36].</li>
+    <li><b>എപ്പോൾ ദോഷം?</b> Source, target വ്യത്യസ്തമാണെങ്കിൽ negative transfer: source-ൽ നിന്നുള്ള അറിവ് target-ലെ പ്രകടനം കുറയ്ക്കാം [54]; ImageNet-ൽ നിന്ന് തലയുടെ tomography സ്കാനുകളിലേക്ക് negative transfer കണ്ടതായി [55] മറ്റൊരു പഠനത്തെ ഉദ്ധരിക്കുന്നു; ആ പഠനം ഞാൻ നേരിട്ട് വായിച്ചിട്ടില്ല.</li>
+    <li><b>പരിശോധന:</b> transfer ഉള്ളതും ഇല്ലാത്തതും ഒരേ grouped split-ൽ compare script-ൽ; pretraining ഡാറ്റയിൽ നമ്മുടെ test ഡാറ്റ ഇല്ലെന്ന് C10 പ്രകാരം ഉറപ്പാക്കുക.</li>
+  </ol>
+  <p class="cap">"എത്ര ഡാറ്റ" എന്നതിന് ഉറവിടങ്ങളിൽ ഉറച്ച സംഖ്യ കണ്ടില്ല. ഇത് search സംഗ്രഹങ്ങളിൽ നിന്നാണ്, പൂർണ്ണ പേപ്പറുകൾ വായിച്ചിട്ടില്ല.</p>
+</section>
+
+</div>
+
+<div class="panel" id="p-modules" role="tabpanel" aria-labelledby="t-modules" hidden>
+
+<section class="card verdict">
+  <h2>Coding agent + statsmodels/scikit-learn: tabular ML workflow</h2>
+  <p>Problem statement-ൽ നിന്ന് metric തിരഞ്ഞെടുക്കൽ, data audit, leakage പരിശോധന, assumptions, model താരതമ്യം, ഫ്രീസ് ചെയ്ത test, വിശദീകരണ റിപ്പോർട്ട് എന്നിവ ഉൾപ്പെടുന്ന ലൂപ്പ്. ബ്രാക്കറ്റിൽ ഓരോ ഘട്ടത്തിന്റെയും കാരണം.</p>
+</section>
+
+<details class="card"><summary><h2>ടാബുലർ ലൂപ്പ് (prompt-ലെ 14 ഇനങ്ങളുടെ സംഗ്രഹം)</h2></summary>
+  <ol class="steps">
+    <li><b>Roles:</b> Data auditor, modeler, reviewer എന്നിങ്ങനെ വേറെ വേറെ agents. <span class="why">(Test data കണ്ട agent തന്നെ model തിരഞ്ഞെടുത്താൽ ഫലം ചോർന്നുപോകും.)</span></li>
+    <li><b>Problem statement → ജോലിയുടെ തരം, metric, threshold:</b> ഏത് തെറ്റിനാണ് കൂടുതൽ ചെലവ്, output എങ്ങനെ ഉപയോഗിക്കും, positive എത്ര അപൂർവ്വം, ശേഷിയുടെ പരിധി എന്നിവ ചോദിച്ച് ഒരു primary metric, പരമാവധി 2 guard metrics (പരിധിയോടെ), കുറഞ്ഞ gain, threshold രീതി എന്നിവ തീരുമാനിക്കുക. ഒരു model-ന്റെയും score കാണും മുമ്പ് കാരണം സഹിതം <code>decisions.md</code>-ൽ എഴുതുക. പ്രത്യേക കാർഡ് ചുവടെ. <span class="why">(ഫലം കണ്ട ശേഷം metric മാറ്റിയാൽ ഇഷ്ടമുള്ള ഫലം കിട്ടും; accuracy എപ്പോഴും ശരിയായ അളവല്ല.)</span></li>
+    <li><b>Data audit:</b> types, missing values, duplicates, class balance, ID പോലുള്ള columns, target-ൽ നിന്ന് ഉണ്ടാകുന്ന അല്ലെങ്കിൽ ഫലം അറിഞ്ഞ ശേഷം മാത്രം ലഭിക്കുന്ന columns (leakage). സംശയമുള്ളവ ചോദിച്ച ശേഷം മാത്രം ഒഴിവാക്കുക. <span class="why">(Leakage ആണ് ഏറ്റവും സാധാരണമായ വലിയ പിഴവ്; score അസാധാരണമായി ഉയർന്നാൽ ആദ്യം സംശയിക്കുക.)</span></li>
+    <li><b>Split:</b> group അല്ലെങ്കിൽ സമയം അനുസരിച്ച്, ഏകദേശം 20% ഫ്രീസ് ചെയ്ത test, വേറെ ഫോൾഡറിൽ. <span class="why">(ഒരേ customer/ദിവസം രണ്ട് ഭാഗത്തും വന്നാൽ score കൃത്രിമമായി കൂടും.)</span></li>
+    <li><b>Baseline:</b> constant prediction, ലളിതമായ linear/logistic model.</li>
+    <li><b>Assumption checks:</b> linear/logistic candidate ഉണ്ടെങ്കിൽ <code>check_assumptions.py</code> training data-യിൽ. ഓരോ WARN/FAIL-നും അർത്ഥം പറഞ്ഞ്, ചേർന്ന പരിഹാരം (transform, interaction, robust standard errors, collinear column ഒഴിവാക്കൽ, regularization, tree model) പരീക്ഷിക്കുക. <span class="why">(Assumptions തെറ്റിയാൽ coefficients/p-values വിശ്വസിക്കരുത്. Prediction മാത്രമാണ് ലക്ഷ്യമെങ്കിൽ ഇത് വിവരം മാത്രം.)</span></li>
+    <li><b>Model താരതമ്യം:</b> linear/logistic, decision tree, random forest, gradient boosting; group cross-validation-ലെ out-of-fold predictions. Primary metric per-row score-ന്റെ ശരാശരി ആണെങ്കിൽ (accuracy, Brier, log loss, ചെലവ്) <code>compare_programs.py</code>; AUC, PR AUC, recall, precision, F-beta, top-k ആണെങ്കിൽ <code>compare_metric.py</code>. <code>--n-candidates</code> = candidates-ന്റെ എണ്ണം. Primary metric-ൽ ACCEPT ആയതും guard metrics പരിധിക്ക് താഴെ പോകാത്തതുമായവ മാത്രം നിലനിർത്തുക. <span class="why">(ഒന്നിലധികം models നോക്കുമ്പോൾ യാദൃച്ഛികമായി ഒന്ന് നല്ലതായി തോന്നും. Cross-validation-ൽ training sets ഓവർലാപ്പ് ചെയ്യുന്നതിനാൽ അനിശ്ചിതത്വം കുറച്ചുകാണാൻ സാധ്യതയുണ്ട്, അതുകൊണ്ട് അന്തിമ തീരുമാനം test-ൽ.)</span></li>
+    <li><b>Tuning:</b> പരമാവധി 2 finalists; AutoML ഇല്ലെങ്കിൽ 1–2 parameters: ചെറിയ grid, 3+ അല്ലെങ്കിൽ സാവധാനമുള്ള fit: Optuna (TPE) നിശ്ചിത budget-ൽ; random search ലളിത baseline. Training split-ലെ grouped/സമയക്രമ CV-ൽ; search-ന്റെ മികച്ച score "ജയിച്ചതിന്" തെളിവല്ല (nested CV അല്ലെങ്കിൽ validation block); configurations എണ്ണം <code>decisions.md</code>-ൽ, <code>--n-candidates</code> = unseen ഡാറ്റയിൽ താരതമ്യം ചെയ്യുന്ന tuned മോഡലുകൾ. <span class="why">(Test കണ്ട് ട്യൂൺ ചെയ്താൽ test കണക്ക് കള്ളമാകും; ധാരാളം configurations നോക്കിയാൽ മികച്ച score തന്നെ ശുഭാപ്തിപരമായിരിക്കും.)</span></li>
+    <li><b>Importance, രണ്ട് തരം:</b> (a) statistical: coefficient, 95% interval, Holm-തിരുത്തിയ p-value; (b) predictive: held-out permutation importance. രണ്ടും ഒന്നല്ലെന്ന് റിപ്പോർട്ടിൽ പറയുക; ഒന്നും causal എന്ന് പറയരുത്. <span class="why">(Variables തമ്മിൽ ബന്ധമുണ്ടെങ്കിൽ രണ്ടും വിയോജിക്കാം.)</span></li>
+    <li><b>അന്തിമ test (ഒരിക്കൽ):</b> baseline-ഉം തിരഞ്ഞെടുത്ത model-ഉം, ഇതേ താരതമ്യ script; primary metric interval-ഓടെ, guard metrics, ബാക്കി metrics വിവരത്തിന് മാത്രം, classifier calibration, ഉപഗ്രൂപ്പുകളിലെ പിഴവുകൾ (വിവരത്തിന് മാത്രം), train-test gap. <span class="why">(പലതവണ നോക്കിയാൽ test validation ആയി മാറും.)</span></li>
+    <li><b>Decision log:</b> <code>decisions.md</code>-ൽ ഓരോ തീരുമാനത്തിനും: എന്ത്, ബദലുകൾ, തെളിവ് (script ഉണ്ടാക്കിയ ഫയലും സംഖ്യകളും), കാരണം; തള്ളിയവയും INCONCLUSIVE-ഉം ഉൾപ്പെടെ. <span class="why">(പിന്നീട് "എന്തുകൊണ്ട്" എന്ന് ചോദിച്ചാൽ രേഖയിൽ നിന്ന് ഉത്തരം പറയാൻ.)</span></li>
+    <li><b>വിശദീകരണ റിപ്പോർട്ട്:</b> <code>report.html</code>, ബ്രൗസറിൽ ഒറ്റ ഫയലായി തുറക്കുന്നത്. ഒറ്റ വരി ഫലം, problem-ഉം metric/threshold തിരഞ്ഞെടുത്തതിന്റെ കാരണവും, എന്ത് ചെയ്തു, before/after പട്ടിക, model താരതമ്യ ചാർട്ട്, assumptions ഫലവും പരിഹാരവും, രണ്ട് importance, "എന്തുകൊണ്ട്" പട്ടിക, തള്ളിയവ, പരിധികളും അപകടസാധ്യതകളും, വീണ്ടും ഓടിക്കാൻ. സംഖ്യകൾ result ഫയലുകളിൽ നിന്ന് script ഉണ്ടാക്കുന്നു. <span class="why">(നമുക്കും മറ്റുള്ളവർക്കും ഫലവും കാരണവും ഒരിടത്ത് കാണണം; കൈകൊണ്ട് എഴുതിയ സംഖ്യകൾ തെറ്റാം.)</span></li>
+    <li><b>പുതിയ data:</b> refit, ചെറിയ മാറ്റങ്ങൾ മാത്രം, മുഴുവൻ suite വീണ്ടും ഓടിച്ച് regressions നോക്കുക, scores log ചെയ്യുക. Test rows/labels മാറ്റുമ്പോൾ അറിയിക്കുക.</li>
+  </ol>
+</details>
+
+<details class="card"><summary><h2>Assumption checks: എന്ത്, WARN ആയാൽ എന്ത്</h2></summary>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Model</th><th>പരിശോധന</th><th>WARN ആയാൽ</th></tr></thead>
+    <tbody>
+      <tr><td>Linear</td><td>Linearity (squared terms ചേർത്ത F-test)</td><td>Curve ഉണ്ട്. Residual plot നോക്കി transform അല്ലെങ്കിൽ tree model</td></tr>
+      <tr><td>Linear</td><td>Constant variance (Breusch-Pagan)</td><td>Robust standard errors, target transform</td></tr>
+      <tr><td>Linear</td><td>Residual normality (Jarque-Bera)</td><td>ചെറിയ sample-ൽ മാത്രം പ്രധാനം</td></tr>
+      <tr><td>Linear</td><td>Independence (Durbin-Watson)</td><td>Rows-ന് ക്രമം (സമയം) ഉണ്ടെങ്കിൽ മാത്രം അർത്ഥമുള്ളത്</td></tr>
+      <tr><td>Linear, Logistic</td><td>Multicollinearity (VIF, 5 മുകളിൽ WARN, 10 മുകളിൽ FAIL)</td><td>Column ഒഴിവാക്കുക/ചേർക്കുക, regularization</td></tr>
+      <tr><td>Linear, Logistic</td><td>Influential points (Cook's distance)</td><td>വലിയ rows ഒഴിവാക്കി refit; നിഗമനം മാറുന്നുണ്ടോ നോക്കുക</td></tr>
+      <tr><td>Logistic</td><td>Events per predictor (10-ൽ താഴെ WARN)</td><td>Predictors കുറയ്ക്കുക, data കൂട്ടുക</td></tr>
+      <tr><td>Logistic</td><td>Separation / convergence</td><td>Predictor ഒഴിവാക്കുക, regularization</td></tr>
+      <tr><td>Logistic</td><td>Logit linearity (Box-Tidwell, Bonferroni)</td><td>Transform, bins, tree model</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="cap">ഓരോ പരിശോധനയും assumption ശരിയായിരിക്കുമ്പോഴും ഏകദേശം 5% സമയം യാദൃച്ഛികമായി WARN കാണിക്കും. WARN എന്നാൽ "ഒന്ന് നോക്കുക" എന്നാണ്, വിധിയല്ല.</p>
+</details>
+
+<details class="card"><summary><h2>Clustering (unsupervised): എവിടെ, ഏത് രീതി, എങ്ങനെ പരിശോധിക്കും</h2></summary>
+  <p class="sub">Label ഇല്ലാത്തതിനാൽ "ശരിയായ ഉത്തരം" ഇല്ല. അതിനാൽ ലക്ഷ്യം ആദ്യം എഴുതുക, ഫലം ഉപയോഗപ്രദമാണോ, സ്ഥിരതയുണ്ടോ എന്ന് നോക്കുക. ഒരു സംഖ്യ മാത്രം നോക്കി തീരുമാനിക്കരുത്.</p>
+  <h2 style="margin-top:12px">എവിടെ ഉപയോഗിക്കാം</h2>
+  <ol class="steps">
+    <li><b>Segmentation:</b> ഉപഭോക്താക്കളെ ഗ്രൂപ്പുകളാക്കി ഓരോന്നിനും വ്യത്യസ്ത നടപടി.</li>
+    <li><b>Exploration:</b> ഡാറ്റയിൽ സ്വാഭാവിക ഗ്രൂപ്പുകൾ ഉണ്ടോ എന്ന് നോക്കൽ.</li>
+    <li><b>Noise/anomaly:</b> ഒരു ഗ്രൂപ്പിലും പെടാത്തവ (DBSCAN/HDBSCAN-ൽ noise ആയി വരും).</li>
+    <li><b>Features:</b> cluster id മറ്റൊരു മോഡലിന് ഇൻപുട്ട് ആക്കാം. അപ്പോൾ clustering training folds-നുള്ളിൽ മാത്രം fit ചെയ്യണം, അല്ലെങ്കിൽ ചോർച്ച വരും.</li>
+  </ol>
+
+  <h2 style="margin-top:14px">ഏത് രീതി</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>രീതി</th><th>എപ്പോൾ</th><th>പ്രശ്നം</th></tr></thead>
+    <tbody>
+      <tr><td>k-means</td><td>ഏകദേശം വൃത്താകൃതിയും സമാന വലുപ്പവുമുള്ള ഗ്രൂപ്പുകൾ; വലിയ ഡാറ്റ</td><td>k അറിയണം; scale, outliers ബാധിക്കും; വളഞ്ഞ ആകൃതിയിൽ പരാജയപ്പെടും [28]</td></tr>
+      <tr><td>Gaussian mixture</td><td>നീണ്ട (elliptical) ഗ്രൂപ്പുകൾ, ഒരു വരി ഒന്നിലധികം ഗ്രൂപ്പിൽ പെടാം (soft)</td><td>k BIC കൊണ്ട് തിരഞ്ഞെടുക്കാം; ഫീച്ചറുകൾ കൂടിയാൽ ബുദ്ധിമുട്ട്</td></tr>
+      <tr><td>Agglomerative</td><td>ഒരു ശ്രേണി (hierarchy) വേണം; ചെറിയ/ഇടത്തരം ഡാറ്റ</td><td>Linkage തിരഞ്ഞെടുപ്പ് ഫലം മാറ്റും (single "ചങ്ങല" ഉണ്ടാക്കും, ward/complete compact); dendrogram എവിടെ മുറിക്കണം എന്നത് നമ്മുടെ തീരുമാനം [30]</td></tr>
+      <tr><td>HDBSCAN / DBSCAN</td><td>വളഞ്ഞ ആകൃതി, noise പോയിന്റുകൾ, k അറിയില്ല</td><td>Density വ്യത്യാസമുണ്ടെങ്കിൽ HDBSCAN; parameters (min cluster size) ഫലം മാറ്റും [29]</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 style="margin-top:14px">k തീരുമാനിക്കൽ: elbow മാത്രം പോരാ</h2>
+  <ol class="steps">
+    <li><b>Elbow ("sweet spot"):</b> ഉപയോഗിക്കാം, പക്ഷേ മിക്കപ്പോഴും വളവ് അവ്യക്തമാണ്; subjective ആണെന്ന് ഗവേഷണം പറയുന്നു. അതിനാൽ ഒറ്റയ്ക്ക് തീരുമാനമെടുക്കരുത്. [21]</li>
+    <li><b>കൂടെ നോക്കേണ്ടവ:</b> silhouette (ഉയർന്നത് നല്ലത്), Calinski-Harabasz (ഉയർന്നത്), Davies-Bouldin (താഴ്ന്നത്), gap statistic, GMM-ൽ BIC. [25][26]</li>
+    <li><b>Stability:</b> 80% സാമ്പിളുകളിൽ രണ്ടുതവണ clustering ചെയ്ത് ഫലം തമ്മിൽ ഒത്തുനോക്കുക (ARI). 0.9-ന് മുകളിൽ ആണെങ്കിൽ സ്ഥിരം (0.9 ഞങ്ങളുടെ സ്വന്തം പരിധി, ഉറവിടത്തിലേതല്ല; stability രീതി [23]).</li>
+    <li><b>ഉപയോഗക്ഷമത:</b> ഓരോ ക്ലസ്റ്ററും വിവരിക്കാനും അതിന് നടപടി എടുക്കാനും പറ്റുമോ? വളരെ ചെറിയ ക്ലസ്റ്ററുകൾ (ഉദാ. 2% താഴെ; ഇത് ഒരു സൂചന മാത്രം, ഉറവിടത്തിലേതല്ല) സംശയിക്കുക.</li>
+    <li>സൂചകങ്ങൾ വിയോജിച്ചാൽ അത് <code>decisions.md</code>-ൽ എഴുതുക.</li>
+  </ol>
+
+  <h2 style="margin-top:14px">ഗ്രാഫുകൾ എങ്ങനെ വായിക്കാം</h2>
+  <ol class="steps">
+    <li><b>k vs inertia (elbow):</b> വളവ് കാണുന്നിടം സൂചന മാത്രം.</li>
+    <li><b>k vs silhouette / CH / gap:</b> ഏറ്റവും ഉയർന്ന ബിന്ദുവിനടുത്ത് സൂചകങ്ങൾ യോജിക്കുന്നുണ്ടോ എന്ന് നോക്കുക.</li>
+    <li><b>2-D PCA scatter (നിറം = cluster):</b> ആകൃതി കാണാൻ. വളഞ്ഞതോ വളരെ വ്യത്യസ്ത വലുപ്പമുള്ളതോ ആണെങ്കിൽ k-means മാറ്റി HDBSCAN/GMM.</li>
+    <li><b>Dendrogram:</b> നീണ്ട ലംബരേഖകൾ കഴിഞ്ഞ് മുറിക്കുന്നത് സ്വാഭാവിക ഗ്രൂപ്പുകളെ സൂചിപ്പിക്കും; മുറിക്കുന്ന ഉയരം നമ്മുടെ തിരഞ്ഞെടുപ്പാണ്. Cophenetic correlation 1-നോട് അടുത്താൽ tree യഥാർത്ഥ ദൂരങ്ങളെ നന്നായി പ്രതിനിധീകരിക്കുന്നു. [30]</li>
+  </ol>
+
+  <h2 style="margin-top:14px">മുൻവ്യവസ്ഥകൾ</h2>
+  <ol class="steps">
+    <li><b>Scaling:</b> വലിയ അളവുള്ള ഫീച്ചർ ദൂരത്തെ ആധിപത്യത്തിലാക്കും. Outliers ഉണ്ടെങ്കിൽ robust scaling. [28]</li>
+    <li><b>Structure ഉണ്ടോ എന്ന് ആദ്യം:</b> random ഡാറ്റയിൽ പോലും algorithms ക്ലസ്റ്ററുകൾ തരും. Script, കോളങ്ങൾ വെവ്വേറെ shuffle ചെയ്ത ഡാറ്റയുമായി താരതമ്യം ചെയ്യും. [31]</li>
+    <li><b>Mixed ഡാറ്റ (numeric + categorical):</b> പ്രത്യേക distance അല്ലെങ്കിൽ dimension reduction വേണം; സാധാരണ k-means നേരിട്ട് ശരിയാകില്ല. [27]</li>
+    <li><b>Held-out വരികൾ:</b> പുതിയ വരികളെ ക്ലസ്റ്ററുകളിൽ ചേർത്ത് profile സ്ഥിരമാണോ എന്ന് നോക്കുക.</li>
+  </ol>
+</details>
+
+<details class="card"><summary><h2>ഗവേഷണത്തിൽ നിന്ന്: ഓരോ തരത്തിനും വേണ്ട മുൻവ്യവസ്ഥകൾ</h2></summary>
+  <p class="sub">2026 നവംബർ 30-ന് ഓൺലൈനിൽ തിരഞ്ഞ് കണ്ടത്. ഉറവിടങ്ങൾ ചുവടെ. പലതും ഒരു പഠനത്തിൽ നിന്നുള്ളതാണ്, അതിനാൽ "സാധാരണ കാണുന്നത്" എന്ന് മാത്രം വായിക്കുക.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Module</th><th>മുൻവ്യവസ്ഥ / ചെയ്യേണ്ടത്</th><th>കാരണം</th></tr></thead>
+    <tbody>
+      <tr><td>Time series</td><td>സാധാരണ k-fold CV ഉപയോഗിക്കരുത്; rolling origin. MASE-ന്റെ ഹരം ഓരോ origin-നും അതിന് മുമ്പുള്ള ഡാറ്റയിലെ seasonal-naive തെറ്റ്.</td><td>സമയക്രമ ആശ്രിതത്വം; ഭാവി ഡാറ്റ ചോരൽ [1][2]</td></tr>
+      <tr><td>Time series (statistical മോഡൽ)</td><td>Residuals പരസ്പരം ബന്ധമില്ലാത്തതും ശരാശരി പൂജ്യവും ആയിരിക്കണം. സ്ഥിര variance, normality prediction intervals-ന് മാത്രം.</td><td>Forecasting പാഠപുസ്തക രീതി [3]</td></tr>
+      <tr><td>Time series (foundation മോഡൽ)</td><td>Pretraining ഡാറ്റയിൽ നമ്മുടെ series ഉണ്ടോ എന്ന് ശ്രദ്ധിക്കുക; അല്ലെങ്കിൽ zero-shot score ഉയർന്നു കാണും.</td><td>Contamination ഒരു അറിയപ്പെട്ട പ്രശ്നം [4][5]</td></tr>
+      <tr><td>Text</td><td>Train/test-ൽ ഒരുപോലുള്ളവ (exact, near-duplicate) കണ്ടെത്തി ഒരു വശത്ത് മാത്രം; label പിഴവുകൾ പരിശോധിക്കുക.</td><td>Duplicates metrics വർധിപ്പിക്കും; RVL-CDIP test-ന്റെ ഏകദേശം 35% train-ൽ duplicate/near-duplicate ഉണ്ടായിരുന്നു [6]; ഡോക്യുമെന്റ്-ചിത്ര ഡാറ്റയിലെ സമാനമായ ഉദാഹരണം (text അല്ല) [7]</td></tr>
+      <tr><td>Image</td><td>ഒരേ രോഗി/subject-ന്റെ ചിത്രങ്ങൾ ഒരു വശത്ത് മാത്രം; സാധ്യമെങ്കിൽ മറ്റൊരു ആശുപത്രി/സ്കാനർ പുറത്ത് വെച്ച് പരിശോധന.</td><td>Image-level split ഫലം ഗണ്യമായി ഉയർത്തിയതായി പല പഠനങ്ങളിൽ; ഒരു colposcopy പഠനത്തിൽ AUC 0.91-0.93 → 0.50-0.55 [8][9][20]</td></tr>
+      <tr><td>Audio</td><td>Duplicates, artist/album, uploader, recording setup അനുസരിച്ച് group ചെയ്ത് split.</td><td>MSD split-ൽ artist leakage; SoundDesc-ൽ duplicates; FSD50K uploader അനുസരിച്ച് വേർതിരിച്ചു [10][11][12]</td></tr>
+      <tr><td>Tabular</td><td>ശക്തമായ validation രീതിയും hyperparameter ensembling-ഉം; foundation model ഉപയോഗിക്കുമ്പോൾ train+validation-ൽ refit.</td><td>TabArena കണ്ടെത്തലുകൾ [13]</td></tr>
+    </tbody>
+  </table>
+  </div>
+</details>
+
+</div>
+
+<div class="panel" id="p-scripts" role="tabpanel" aria-labelledby="t-scripts" hidden>
+
+<details class="card"><summary><h2>Script: <code>scripts/compare_metric.py</code></h2></summary>
+  <p class="sub">ആവശ്യം: pandas, scikit-learn. Input: <code>id,group,y_true,p</code> എന്ന CSV രണ്ടെണ്ണം (baseline, candidate). Thresholded metrics-ന് ഓരോ model-ന്റെയും സ്വന്തം threshold കൊടുക്കുക.</p>
+  <pre class="pre code" id="scriptCode2">#!/usr/bin/env python3
+"""Compare two classifiers on any metric, with a group-aware bootstrap interval.
+
+Use this when the metric is not an average of per-row scores (AUC, recall,
+precision, F-beta, precision in the top 10%). For per-row scores such as
+accuracy or Brier use compare_programs.py instead.
+
+Input: two CSV files with the same rows, columns
+  id,group,y_true,p
+where p is the predicted probability of class 1 and group is whatever must
+stay together (customer, store, day). Rows are matched by id.
+
+Metrics (--metric):
+  auc, ap                      ranking quality (ap = average precision, PR AUC)
+  accuracy, recall, precision, f1, fbeta:2     at --threshold
+  precision_at:0.1, recall_at:0.1              in the top 10% by score
+  logloss, brier                               (lower is better; sign flipped)
+
+Usage:
+  python compare_metric.py base.csv cand.csv --metric recall --threshold 0.3 \
+      --threshold-cand 0.22 --min-gain 0.02 --n-candidates 2
+
+Thresholded metrics (recall, precision, F-beta, accuracy): give each model the
+threshold you chose for it on validation, because the same number means
+different things for differently calibrated models.
+"""
+import argparse
+import json
+import math
+import sys
+
+import numpy as np
+import pandas as pd
+from sklearn import metrics as M
+
+
+def make_metric(spec, thr):
+    name, _, arg = spec.partition(":")
+    if name == "auc":
+        return lambda y, p: M.roc_auc_score(y, p)
+    if name == "ap":
+        return lambda y, p: M.average_precision_score(y, p)
+    if name == "accuracy":
+        return lambda y, p: M.accuracy_score(y, p &gt;= thr)
+    if name == "recall":
+        return lambda y, p: M.recall_score(y, p &gt;= thr, zero_division=0)
+    if name == "precision":
+        return lambda y, p: M.precision_score(y, p &gt;= thr, zero_division=0)
+    if name == "f1":
+        return lambda y, p: M.f1_score(y, p &gt;= thr, zero_division=0)
+    if name == "fbeta":
+        b = float(arg)
+        return lambda y, p: M.fbeta_score(y, p &gt;= thr, beta=b, zero_division=0)
+    if name in ("precision_at", "recall_at"):
+        frac = float(arg)
+
+        def top(y, p):
+            k = max(1, int(math.ceil(frac * len(y))))
+            idx = np.argsort(-p, kind="stable")[:k]
+            hit = y[idx].sum()
+            return hit / k if name == "precision_at" else hit / max(1, y.sum())
+        return top
+    if name == "logloss":
+        return lambda y, p: -M.log_loss(y, np.clip(p, 1e-6, 1 - 1e-6), labels=[0, 1])
+    if name == "brier":
+        return lambda y, p: -M.brier_score_loss(y, p)
+    sys.exit(f"Unknown metric: {spec}")
+
+
+def load(path):
+    df = pd.read_csv(path).sort_values("id").reset_index(drop=True)
+    return df
+
+
+def compare(base, cand, metric, thr=0.5, min_gain=0.01, n_candidates=1,
+            alpha=0.05, n_boot=2000, seed=0, thr_cand=None):
+    if not (base["id"].values == cand["id"].values).all():
+        sys.exit("The two files must contain the same ids.")
+    y = base["y_true"].values.astype(int)
+    if not (y == cand["y_true"].values.astype(int)).all():
+        sys.exit("y_true differs between the files.")
+    fn = make_metric(metric, thr)
+    fc = make_metric(metric, thr if thr_cand is None else thr_cand)
+    pb, pc = base["p"].values, cand["p"].values
+    groups = base["group"].astype(str).values
+    uniq = np.unique(groups)
+    members = [np.where(groups == g)[0] for g in uniq]
+
+    rng = np.random.default_rng(seed)
+    diffs = []
+    for _ in range(n_boot):
+        pick = rng.integers(0, len(uniq), len(uniq))
+        idx = np.concatenate([members[i] for i in pick])
+        if y[idx].min() == y[idx].max():
+            continue  # a resample with one class only has no AUC
+        diffs.append(fc(y[idx], pc[idx]) - fn(y[idx], pb[idx]))
+    diffs = np.array(diffs)
+
+    a = alpha / max(1, n_candidates)  # Bonferroni
+    lo, hi = np.quantile(diffs, [a / 2, 1 - a / 2])
+    out = {"metric": metric, "rows": int(len(y)), "groups": int(len(uniq)),
+           "baseline": float(fn(y, pb)), "candidate": float(fc(y, pc)),
+           "diff": float(fc(y, pc) - fn(y, pb)), "ci_level": 1 - a,
+           "ci_low": float(lo), "ci_high": float(hi), "resamples_used": int(len(diffs))}
+    if metric in ("logloss", "brier"):
+        out["note_sign"] = "Values are negated so that higher is better."
+    if lo &gt; min_gain:
+        out["decision"] = "ACCEPT"
+        out["note"] = "The whole interval is above the minimum gain."
+    elif hi &lt; 0:
+        out["decision"] = "REJECT"
+        out["note"] = "The candidate is clearly worse."
+    else:
+        out["decision"] = "INCONCLUSIVE"
+        out["note"] = ("Not shown to reach the minimum gain. This is not proof "
+                       "of no difference.")
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("baseline")
+    ap.add_argument("candidate")
+    ap.add_argument("--metric", required=True)
+    ap.add_argument("--threshold", type=float, default=0.5,
+                    help="threshold for the baseline (and the candidate unless "
+                         "--threshold-cand is given)")
+    ap.add_argument("--threshold-cand", type=float, default=None,
+                    help="the candidate's own threshold, chosen on validation")
+    ap.add_argument("--min-gain", type=float, default=0.01)
+    ap.add_argument("--n-candidates", type=int, default=1)
+    ap.add_argument("--alpha", type=float, default=0.05)
+    ap.add_argument("--n-boot", type=int, default=2000)
+    ap.add_argument("--seed", type=int, default=0)
+    a = ap.parse_args()
+    res = compare(load(a.baseline), load(a.candidate), a.metric, a.threshold,
+                  a.min_gain, a.n_candidates, a.alpha, a.n_boot, a.seed,
+                  a.threshold_cand)
+    print(json.dumps(res, indent=2))
+
+
+if __name__ == "__main__":
+    main()</pre>
+  <div class="btnrow"><button class="btn" id="copyScriptBtn2" type="button">Script copy ചെയ്യുക</button><span id="copyMsg4" role="status"></span></div>
+</details>
+
+<details class="card"><summary><h2>Script: <code>scripts/check_assumptions.py</code></h2></summary>
+  <p class="sub">ഉപയോഗം: <code>python check_assumptions.py data.csv --target y --kind linear</code> (അല്ലെങ്കിൽ <code>--kind logistic</code>, target 0/1). <code>--json</code> agent-ന് വേണ്ടി. ആവശ്യം: pandas, statsmodels.</p>
+  <pre class="pre code" id="scriptCode">#!/usr/bin/env python3
+"""Assumption checks and a coefficient table for a linear or logistic model.
+
+Usage:
+  python check_assumptions.py data.csv --target price --kind linear
+  python check_assumptions.py data.csv --target churn --kind logistic \
+      --features age,tenure,plan --json
+
+Each check prints OK, WARN or FAIL with the number behind it. These are
+diagnostics, not pass/fail laws. Linearity, constant variance, normality and
+independence matter most when you interpret coefficients and p-values. If you
+only need predictions, judge the model by held-out error instead.
+
+Coefficient p-values are corrected for the number of predictors (Holm).
+"""
+import argparse
+import json
+import sys
+import warnings
+
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+from statsmodels.stats.diagnostic import het_breuschpagan
+from statsmodels.stats.multitest import multipletests
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+from statsmodels.stats.stattools import durbin_watson, jarque_bera
+
+
+def design(df, target, features):
+    if features is None:
+        features = [c for c in df.columns if c != target]
+    x = pd.get_dummies(df[features], drop_first=True, dtype=float)
+    y = df[target].astype(float)
+    ok = x.notna().all(axis=1) &amp; y.notna()
+    return x[ok].reset_index(drop=True), y[ok].reset_index(drop=True)
+
+
+def item(name, status, value, note):
+    return {"check": name, "status": status, "value": value, "note": note}
+
+
+def p_status(p, alpha):
+    return "OK" if p &gt;= alpha else "WARN"
+
+
+def vif_check(x):
+    if x.shape[1] &lt; 2:
+        return item("multicollinearity (VIF)", "OK", None,
+                    "Only one predictor, nothing to compare.")
+    xc = sm.add_constant(x)
+    vifs = {c: float(variance_inflation_factor(xc.values, i))
+            for i, c in enumerate(xc.columns) if c != "const"}
+    worst = max(vifs, key=vifs.get)
+    v = vifs[worst]
+    status = "FAIL" if v &gt; 10 else "WARN" if v &gt; 5 else "OK"
+    return item("multicollinearity (VIF)", status, {"max_vif": round(v, 2),
+                "column": worst},
+                "VIF above 5 means a predictor is largely explained by others; "
+                "its coefficient and p-value become unstable.")
+
+
+def influence_check(cooks, n):
+    cut = 4.0 / n
+    flagged = int((cooks &gt; cut).sum())
+    top = float(cooks.max())
+    # About 3-6% of rows exceed 4/n even in clean data, so only a large
+    # maximum or a large share is flagged.
+    status = "WARN" if (top &gt; 0.5 or flagged / n &gt; 0.10) else "OK"
+    return item("influential points (Cook's distance)", status,
+                {"above_4_over_n": flagged, "max": round(top, 3)},
+                "Refit without the largest rows. If conclusions change, they "
+                "depend on a few cases.")
+
+
+def linear_checks(x, y, alpha):
+    xc = sm.add_constant(x)
+    res = sm.OLS(y, xc).fit()
+    n, k = x.shape
+    out = []
+    out.append(item("sample size per predictor", "OK" if n / k &gt;= 10 else "WARN",
+                    round(n / k, 1), "At least about 10 rows per predictor."))
+    cont = [c for c in x.columns if x[c].nunique() &gt; 2]
+    if cont:
+        xs = xc.copy()
+        for c in cont:
+            xs[f"{c}^2"] = x[c] ** 2
+        r2 = sm.OLS(y, xs).fit()
+        p = float(r2.compare_f_test(res)[1])
+        worst = min(cont, key=lambda c: r2.pvalues[f"{c}^2"])
+        out.append(item("linearity (squared terms added)", p_status(p, alpha),
+                        {"p": round(p, 4), "most_curved": worst},
+                        "Small p means at least one predictor has a curved effect. "
+                        "Plot residuals against that predictor, then add a "
+                        "transform or use a tree model."))
+    else:
+        out.append(item("linearity (squared terms added)", "OK", None,
+                        "Skipped: no continuous predictor."))
+    p = float(het_breuschpagan(res.resid, res.model.exog)[1])
+    out.append(item("constant variance (Breusch-Pagan)", p_status(p, alpha),
+                    {"p": round(p, 4)},
+                    "Small p means error size changes with the predictors. "
+                    "Use robust standard errors or transform the target."))
+    p = float(jarque_bera(res.resid)[1])
+    out.append(item("residual normality (Jarque-Bera)", p_status(p, alpha),
+                    {"p": round(p, 4)},
+                    "Matters mainly for small samples; large samples tolerate "
+                    "non-normal residuals."))
+    dw = float(durbin_watson(res.resid))
+    out.append(item("independence (Durbin-Watson)",
+                    "OK" if 1.5 &lt;= dw &lt;= 2.5 else "WARN", round(dw, 2),
+                    "Meaningful only when rows have a natural order such as time. "
+                    "Values far from 2 mean neighbouring errors are correlated."))
+    out.append(vif_check(x))
+    out.append(influence_check(res.get_influence().cooks_distance[0], n))
+    return res, out
+
+
+def logistic_checks(x, y, alpha):
+    if not set(np.unique(y)) &lt;= {0.0, 1.0}:
+        sys.exit("For --kind logistic the target must be coded 0/1.")
+    n, k = x.shape
+    n1, n0 = int((y == 1).sum()), int((y == 0).sum())
+    out = []
+    epv = min(n1, n0) / k
+    out.append(item("events per predictor", "FAIL" if epv &lt; 5 else "WARN" if epv &lt; 10
+                    else "OK", round(epv, 1),
+                    "Rows in the rarer class divided by predictors; below 10 "
+                    "the estimates are unreliable."))
+    xc = sm.add_constant(x)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            res = sm.Logit(y, xc).fit(disp=0, maxiter=200)
+        except Exception as exc:  # perfect separation raises in some versions
+            out.append(item("separation / convergence", "FAIL", str(exc)[:80],
+                            "A predictor separates the classes perfectly or the "
+                            "fit did not converge. Remove it or use regularization."))
+            return None, out
+    bad = [str(w.message)[:80] for w in caught
+           if "separation" in str(w.message).lower() or "converge" in str(w.message).lower()]
+    out.append(item("separation / convergence", "FAIL" if bad else "OK", bad or None,
+                    "Perfect separation makes coefficients meaningless."))
+
+    cont = [c for c in x.columns if x[c].nunique() &gt; 2 and (x[c] &gt; 0).all()]
+    if cont:
+        xt = xc.copy()
+        for c in cont:
+            xt[f"{c}:ln"] = x[c] * np.log(x[c])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                rt = sm.Logit(y, xt).fit(disp=0, maxiter=200)
+                a = alpha / len(cont)  # Bonferroni over the tested predictors
+                ps = {c: float(rt.pvalues[f"{c}:ln"]) for c in cont}
+                worst = min(ps, key=ps.get)
+                out.append(item("linearity of the logit (Box-Tidwell)",
+                                "OK" if ps[worst] &gt;= a else "WARN",
+                                {"smallest_p": round(ps[worst], 4), "column": worst,
+                                 "threshold": round(a, 4)},
+                                "Small p means the log-odds are not a straight "
+                                "line in that predictor. Try a transform, bins or "
+                                "a tree model."))
+            except Exception as exc:
+                out.append(item("linearity of the logit (Box-Tidwell)", "WARN",
+                                str(exc)[:80], "Could not be fitted."))
+    else:
+        out.append(item("linearity of the logit (Box-Tidwell)", "OK", None,
+                        "Skipped: no continuous predictor with all values &gt; 0."))
+    out.append(vif_check(x))
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            glm = sm.GLM(y, xc, family=sm.families.Binomial()).fit()
+            cooks = glm.get_influence().cooks_distance[0]
+        out.append(influence_check(cooks, n))
+    except Exception as exc:
+        out.append(item("influential points (Cook's distance)", "WARN",
+                        str(exc)[:80], "Could not be computed."))
+    return res, out
+
+
+def coefficients(res):
+    ci = res.conf_int()
+    names = [n for n in res.params.index if n != "const"]
+    holm = multipletests([res.pvalues[n] for n in names], method="holm")[1] \
+        if names else []
+    rows = []
+    for n, ph in zip(names, holm):
+        rows.append({"term": n, "coef": round(float(res.params[n]), 4),
+                     "ci_low": round(float(ci.loc[n, 0]), 4),
+                     "ci_high": round(float(ci.loc[n, 1]), 4),
+                     "p": round(float(res.pvalues[n]), 4),
+                     "p_holm": round(float(ph), 4)})
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("csv")
+    ap.add_argument("--target", required=True)
+    ap.add_argument("--kind", choices=["linear", "logistic"], required=True)
+    ap.add_argument("--features", default=None, help="comma separated; default all")
+    ap.add_argument("--alpha", type=float, default=0.05)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    df = pd.read_csv(a.csv)
+    feats = a.features.split(",") if a.features else None
+    x, y = design(df, a.target, feats)
+    fn = linear_checks if a.kind == "linear" else logistic_checks
+    res, checks = fn(x, y, a.alpha)
+    report = {"rows": int(len(y)), "predictors": int(x.shape[1]), "checks": checks,
+              "coefficients": coefficients(res) if res is not None else []}
+    if a.json:
+        print(json.dumps(report, indent=2, default=str))
+        return
+    print(f"rows={report['rows']} predictors={report['predictors']}")
+    for c in checks:
+        print(f"[{c['status']:4}] {c['check']}: {c['value']}")
+        if c["status"] != "OK":
+            print(f"       {c['note']}")
+    for r in report["coefficients"]:
+        print(f"  {r['term']:&lt;20} coef={r['coef']:&gt;9} "
+              f"CI=({r['ci_low']}, {r['ci_high']}) p_holm={r['p_holm']}")
+
+
+if __name__ == "__main__":
+    main()</pre>
+  <div class="btnrow"><button class="btn" id="copyScriptBtn" type="button">Script copy ചെയ്യുക</button><span id="copyMsg2" role="status"></span></div>
+
+  <h2 style="margin-top:18px">Model താരതമ്യം: scikit-learn-ൽ നിന്ന് script-ലേക്ക്</h2>
+  <pre class="pre">import json, numpy as np
+from sklearn.base import clone
+from sklearn.model_selection import GroupKFold
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+def out_of_fold_rows(model, X, y, groups, n_splits=5):
+    p = np.zeros(len(y))
+    for tr, te in GroupKFold(n_splits).split(X, y, groups):
+        m = clone(model).fit(X[tr], y[tr])
+        p[te] = m.predict_proba(X[te])[:, 1]
+    score = 1 - (p - y) ** 2          # per-row score, higher is better
+    return [{"id": int(i), "topic": str(g), "score": float(s)}
+            for i, (g, s) in enumerate(zip(groups, score))]
+
+models = {"logistic": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
+          "forest": RandomForestClassifier(200, random_state=0),
+          "boosting": HistGradientBoostingClassifier(random_state=0)}
+for name, m in models.items():
+    json.dump(out_of_fold_rows(m, X, y, groups), open(f"results/cv/{name}.json", "w"))
+# then, for each candidate:
+# python compare_programs.py results/cv/logistic.json results/cv/forest.json --min-gain 0.01 --n-candidates 2</pre>
+  <p class="cap"><code>compare_programs.py</code> prompt-tuning-workflow repo-യിലെ <code>scripts/</code>-ൽ ഉണ്ട് (<a href="https://github.com/santokalayil/prompt-tuning-workfow">github.com/santokalayil/prompt-tuning-workfow</a>; ഇപ്പോഴത്തെ GitHub പേര് "workfow" എന്നാണ്, rename ചെയ്യുമ്പോൾ ഈ ലിങ്ക് തിരുത്തുക). ഈ glue per-row score (1 − (p − y)²) ഉള്ള metrics-നാണ്. Per-row score ഏത് സ്കെയിലിലും ആകാം, <code>--min-gain</code> ആ യൂണിറ്റിൽ. Regression-ൽ <code>-(error²)/variance of y</code> ഉപയോഗിക്കാം. AUC, recall തുടങ്ങിയവയ്ക്ക് out-of-fold probabilities (<code>id,group,y_true,p</code>) CSV ആയി സേവ് ചെയ്ത് <code>compare_metric.py</code> ഉപയോഗിക്കുക. <code>topic</code>/<code>group</code> എന്നത് ഒരുമിച്ച് നിൽക്കേണ്ട യൂണിറ്റ് (customer, store, ദിവസം).</p>
+</details>
+
+<details class="card"><summary><h2>Time series script: <code>scripts/ts_backtest.py</code></h2></summary>
+  <p class="sub">ആവശ്യം: pandas, numpy. Rolling-origin backtest: മോഡൽ ഓരോ ബിന്ദുവിലും അതിന് മുമ്പുള്ള ഡാറ്റ മാത്രം കാണും. ഓരോ origin-ന് −MASE score; output JSON <code>compare_programs.py</code>-ൽ കൊടുക്കാം. Built-in: naive, snaive, drift, smean; സ്വന്തം മോഡൽ <code>forecast(train, h)</code> ഉള്ള Python ഫയൽ.</p>
+  <pre class="pre code" id="scriptCode3">#!/usr/bin/env python3
+"""Rolling-origin backtest for forecasting models, scored with MASE.
+
+Input: a CSV with one numeric column (default name "y"), ordered by time.
+Built-in models: naive (last value), snaive (same point last season),
+drift (last value plus average trend), smean (mean of the last K seasons at
+each seasonal position). Your own model: a Python file that defines
+  forecast(train, h)  -&gt;  sequence of h numbers
+where train is a 1-D numpy array containing only the past.
+
+For every forecast origin the model sees only data before the origin and
+predicts the next h points. Score per origin = -MASE (higher is better), where
+MASE divides the mean absolute error by the in-sample seasonal-naive error of
+that origin's training data. Output JSON rows {id, topic, score} per model,
+ready for compare_programs.py. Neighbouring origins share data, so origins are
+grouped into blocks (topic) of --block consecutive origins and compare_programs
+resamples whole blocks.
+
+Usage:
+  python ts_backtest.py series.csv --col y --season 12 --horizon 12 \
+      --initial 60 --step 6 --out-dir results/ts \
+      --models naive,snaive,smean --model-file my_model.py
+  python compare_programs.py results/ts/snaive.json results/ts/my_model.json \
+      --min-gain 0.02 --n-candidates 2
+"""
+import argparse
+import importlib.util
+import json
+import os
+import sys
+
+import numpy as np
+
+
+def f_naive(train, h, m):
+    return np.repeat(train[-1], h)
+
+
+def f_snaive(train, h, m):
+    if m &lt;= 1 or len(train) &lt; m:
+        return f_naive(train, h, m)
+    return np.array([train[len(train) - m + (i % m)] for i in range(h)])
+
+
+def f_drift(train, h, m):
+    if len(train) &lt; 2:
+        return f_naive(train, h, m)
+    slope = (train[-1] - train[0]) / (len(train) - 1)
+    return train[-1] + slope * np.arange(1, h + 1)
+
+
+def f_smean(train, h, m, k=3):
+    if m &lt;= 1 or len(train) &lt; m * 2:
+        return f_snaive(train, h, m)
+    n_seasons = min(k, len(train) // m)
+    last = train[len(train) - n_seasons * m:].reshape(n_seasons, m)
+    prof = last.mean(axis=0)
+    return np.array([prof[i % m] for i in range(h)])
+
+
+BUILTIN = {"naive": f_naive, "snaive": f_snaive, "drift": f_drift,
+           "smean": f_smean}
+
+
+def scale(train, m):
+    lag = m if m &gt; 1 and len(train) &gt; m else 1
+    d = np.abs(train[lag:] - train[:-lag])
+    s = float(np.mean(d)) if len(d) else 0.0
+    return s
+
+
+def load_model_file(path):
+    spec = importlib.util.spec_from_file_location("user_model", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return lambda train, h, m: np.asarray(mod.forecast(train, h), float)
+
+
+def backtest(y, funcs, m, h, initial, step, block):
+    y = np.asarray(y, float)
+    origins = list(range(initial, len(y) - h + 1, step))
+    if not origins:
+        raise SystemExit("series too short for these settings")
+    out = {name: [] for name in funcs}
+    by_h = {name: [] for name in funcs}
+    for j, o in enumerate(origins):
+        train, actual = y[:o], y[o:o + h]
+        sc = scale(train, m)
+        if sc == 0:
+            continue
+        for name, fn in funcs.items():
+            pred = np.asarray(fn(train.copy(), h, m), float)
+            if pred.shape != (h,) or not np.all(np.isfinite(pred)):
+                raise SystemExit(f"model {name} returned a bad forecast")
+            err = np.abs(actual - pred)
+            out[name].append({"id": f"origin-{o}", "topic": f"block-{j // block}",
+                              "score": -float(err.mean() / sc)})
+            by_h[name].append(err / sc)
+    return out, {n: np.mean(v, axis=0).tolist() for n, v in by_h.items()}, \
+        len(origins)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("csv")
+    ap.add_argument("--col", default="y")
+    ap.add_argument("--season", type=int, default=1)
+    ap.add_argument("--horizon", type=int, required=True)
+    ap.add_argument("--initial", type=int, required=True)
+    ap.add_argument("--step", type=int, default=1)
+    ap.add_argument("--block", type=int, default=None,
+                    help="origins per block (default: ceil(horizon/step))")
+    ap.add_argument("--models", default="naive,snaive")
+    ap.add_argument("--model-file", default=None)
+    ap.add_argument("--out-dir", default="results/ts")
+    a = ap.parse_args()
+
+    import pandas as pd
+    y = pd.read_csv(a.csv)[a.col].to_numpy(float)
+    funcs = {n: BUILTIN[n] for n in a.models.split(",") if n}
+    if a.model_file:
+        funcs[os.path.splitext(os.path.basename(a.model_file))[0]] = \
+            load_model_file(a.model_file)
+    block = a.block or max(1, -(-a.horizon // a.step))
+    out, by_h, n = backtest(y, funcs, a.season, a.horizon, a.initial,
+                            a.step, block)
+    os.makedirs(a.out_dir, exist_ok=True)
+    for name, rows in out.items():
+        with open(os.path.join(a.out_dir, name + ".json"), "w") as f:
+            json.dump(rows, f)
+    print(f"{n} origins, block size {block}, horizon {a.horizon}")
+    print("model        mean MASE   MASE by horizon step (first, last)")
+    for name, rows in out.items():
+        mase = -np.mean([r["score"] for r in rows])
+        print(f"{name:&lt;12} {mase:9.3f}   {by_h[name][0]:.3f}, {by_h[name][-1]:.3f}")
+    print("MASE below 1 means better than in-sample seasonal naive.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre>
+  <div class="btnrow"><button class="btn" id="copyScriptBtn3" type="button">Script copy ചെയ്യുക</button><span id="copyMsg5" role="status"></span></div>
+  <p class="cap">പരീക്ഷ (synthetic): യഥാർത്ഥ ഫോർമുല അറിയുന്ന മോഡലിന് MASE 0.71, seasonal naive 1.13, ഫലം ACCEPT; ശരാശരി മാത്രം പറയുന്ന മോഡൽ REJECT.</p>
+</details>
+
+<details class="card"><summary><h2>Script: <code>scripts/cluster_check.py</code></h2></summary>
+  <p class="sub">ആവശ്യം: numpy, pandas, scikit-learn, scipy (plot-ന് matplotlib). ഓരോ k-യ്ക്കും inertia, silhouette, CH, DB, gap, stability, shuffled-column null, cophenetic correlation. k തീരുമാനിച്ച് തരില്ല; ആകൃതി (വളഞ്ഞ ക്ലസ്റ്ററുകൾ) കണ്ടുപിടിക്കില്ല, plot നോക്കണം.</p>
+  <pre class="pre code" id="scriptCode4">#!/usr/bin/env python3
+"""Check whether a dataset has cluster structure and compare candidate k.
+
+Reads a CSV of numeric features (no target). For each k in a range it reports
+inertia (k-means only), silhouette, Calinski-Harabasz, Davies-Bouldin, the gap
+statistic (uniform reference, 1-standard-error rule) and subsample stability (adjusted Rand index between clusterings of two random 80%
+subsamples, compared on the shared rows; the stability pick is the largest k
+with ARI of at least 0.9). It also compares the best silhouette
+with a null built by shuffling every column independently, and, for
+agglomerative clustering, reports the cophenetic correlation of each linkage.
+
+It does NOT pick k for you and does NOT detect non-spherical shapes: look at
+the plot (--plot), and use density or mixture methods if clusters are curved
+or very different in size. The elbow is printed as percent inertia drop only;
+an elbow alone is not a reliable choice.
+
+Usage:
+  python cluster_check.py data.csv --features a,b,c --algo kmeans \
+      --k-min 2 --k-max 10 --scale standard --plot check.png
+  python cluster_check.py data.csv --algo agglomerative --linkage ward
+Requires: numpy, pandas, scikit-learn, scipy (matplotlib for --plot).
+"""
+import argparse
+import json
+import sys
+import warnings
+
+import numpy as np
+import pandas as pd
+from sklearn.cluster import AgglomerativeClustering, KMeans
+from sklearn.decomposition import PCA
+from sklearn.metrics import (adjusted_rand_score, calinski_harabasz_score,
+                             davies_bouldin_score, silhouette_score)
+from sklearn.mixture import GaussianMixture
+from sklearn.preprocessing import RobustScaler, StandardScaler
+
+
+def make_model(algo, k, linkage, seed):
+    if algo == "kmeans":
+        return KMeans(n_clusters=k, n_init=10, random_state=seed)
+    if algo == "agglomerative":
+        return AgglomerativeClustering(n_clusters=k, linkage=linkage)
+    if algo == "gmm":
+        return GaussianMixture(n_components=k, n_init=5, random_state=seed)
+    raise SystemExit("unknown algo")
+
+
+def labels_of(algo, k, linkage, X, seed):
+    m = make_model(algo, k, linkage, seed)
+    return m.fit_predict(X)
+
+
+def inertia_of(X, lab):
+    s = 0.0
+    for c in np.unique(lab):
+        pts = X[lab == c]
+        s += float(((pts - pts.mean(axis=0)) ** 2).sum())
+    return s
+
+
+def gap_statistic(X, ks, algo, linkage, B, seed):
+    """Tibshirani gap with a reference drawn uniformly in the PCA-rotated box."""
+    rng = np.random.default_rng(seed)
+    pca = PCA(n_components=min(X.shape)).fit(X)
+    Z = pca.transform(X)
+    lo, hi = Z.min(axis=0), Z.max(axis=0)
+    logw = {k: np.log(max(inertia_of(X, labels_of(algo, k, linkage, X, seed)), 1e-12))
+            for k in ks}
+    ref = {k: [] for k in ks}
+    for _ in range(B):
+        R = rng.uniform(lo, hi, size=Z.shape)
+        for k in ks:
+            lab = labels_of(algo, k, linkage, R, seed)
+            ref[k].append(np.log(max(inertia_of(R, lab), 1e-12)))
+    gap, sk = {}, {}
+    for k in ks:
+        r = np.array(ref[k])
+        gap[k] = float(r.mean() - logw[k])
+        sk[k] = float(r.std(ddof=0) * np.sqrt(1 + 1 / B))
+    best = None
+    for k in ks[:-1]:
+        if gap[k] &gt;= gap[k + 1] - sk[k + 1]:
+            best = k
+            break
+    return gap, sk, best
+
+
+def stability(X, k, algo, linkage, pairs, frac, seed):
+    rng = np.random.default_rng(seed)
+    n = len(X)
+    m = int(frac * n)
+    out = []
+    for _ in range(pairs):
+        a = rng.choice(n, m, replace=False)
+        b = rng.choice(n, m, replace=False)
+        common = np.intersect1d(a, b)
+        if len(common) &lt; 10:
+            continue
+        la = dict(zip(a, labels_of(algo, k, linkage, X[a], rng.integers(1e9))))
+        lb = dict(zip(b, labels_of(algo, k, linkage, X[b], rng.integers(1e9))))
+        out.append(adjusted_rand_score([la[i] for i in common],
+                                       [lb[i] for i in common]))
+    return float(np.mean(out)) if out else float("nan")
+
+
+def null_silhouette(X, ks, algo, linkage, reps, seed):
+    rng = np.random.default_rng(seed)
+    best = []
+    for _ in range(reps):
+        Y = np.column_stack([rng.permutation(X[:, j]) for j in range(X.shape[1])])
+        sc = [silhouette_score(Y, labels_of(algo, k, linkage, Y, seed)) for k in ks]
+        best.append(max(sc))
+    return float(np.mean(best)), float(np.quantile(best, 0.95))
+
+
+def cophenetic_report(X):
+    from scipy.cluster.hierarchy import cophenet, linkage as sl
+    from scipy.spatial.distance import pdist
+    d = pdist(X)
+    res = {}
+    for method in ["single", "complete", "average", "ward"]:
+        c, _ = cophenet(sl(X, method=method), d)
+        res[method] = float(c)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("csv")
+    ap.add_argument("--features", default=None, help="comma list; default all numeric")
+    ap.add_argument("--algo", default="kmeans", choices=["kmeans", "agglomerative", "gmm"])
+    ap.add_argument("--linkage", default="ward")
+    ap.add_argument("--scale", default="standard", choices=["standard", "robust", "none"])
+    ap.add_argument("--k-min", type=int, default=2)
+    ap.add_argument("--k-max", type=int, default=10)
+    ap.add_argument("--gap-refs", type=int, default=10)
+    ap.add_argument("--stab-pairs", type=int, default=15)
+    ap.add_argument("--null-reps", type=int, default=10)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--plot", default=None)
+    ap.add_argument("--json", default=None)
+    a = ap.parse_args()
+    warnings.filterwarnings("ignore")
+
+    df = pd.read_csv(a.csv)
+    cols = a.features.split(",") if a.features else \
+        list(df.select_dtypes("number").columns)
+    X = df[cols].dropna().to_numpy(float)
+    n, p = X.shape
+    if n &lt; 30:
+        raise SystemExit("too few rows for a stable check (need about 30+)")
+    if a.scale == "standard":
+        X = StandardScaler().fit_transform(X)
+    elif a.scale == "robust":
+        X = RobustScaler().fit_transform(X)
+    ks = list(range(a.k_min, a.k_max + 1))
+
+    rows = []
+    prev_in = None
+    for k in ks:
+        lab = labels_of(a.algo, k, a.linkage, X, a.seed)
+        inert = inertia_of(X, lab)
+        sizes = np.bincount(lab)
+        rows.append({
+            "k": k, "inertia": inert,
+            "inertia_drop_pct": None if prev_in is None else 100 * (prev_in - inert) / prev_in,
+            "silhouette": float(silhouette_score(X, lab)),
+            "calinski_harabasz": float(calinski_harabasz_score(X, lab)),
+            "davies_bouldin": float(davies_bouldin_score(X, lab)),
+            "min_cluster_share": float(sizes.min() / n),
+            "stability_ari": stability(X, k, a.algo, a.linkage, a.stab_pairs, 0.8, a.seed),
+        })
+        prev_in = inert
+    gap, sk, gap_k = gap_statistic(X, ks, a.algo, a.linkage, a.gap_refs, a.seed)
+    for r in rows:
+        r["gap"] = gap[r["k"]]
+    null_mean, null_95 = null_silhouette(X, ks, a.algo, a.linkage, a.null_reps, a.seed)
+
+    by = lambda key, sign=1: max(rows, key=lambda r: sign * r[key])["k"]
+    picks = {"silhouette": by("silhouette"), "calinski_harabasz": by("calinski_harabasz"),
+             "davies_bouldin": by("davies_bouldin", -1), "gap_1se": gap_k,
+             "stability": max([r["k"] for r in rows if r["stability_ari"] &gt;= 0.9],
+                              default=None)}
+    best_sil = max(r["silhouette"] for r in rows)
+    verdict = []
+    if best_sil &lt; null_95:
+        verdict.append("NO CLEAR STRUCTURE: best silhouette is not above the shuffled-column null (95th pct).")
+    elif best_sil &lt; 0.25:
+        verdict.append("WEAK STRUCTURE: best silhouette below 0.25.")
+    else:
+        verdict.append("Structure above the shuffled-column null.")
+    if len(set(v for v in picks.values() if v)) &gt; 2:
+        verdict.append("Criteria disagree on k; choose by stability and usefulness, and say so.")
+    out = {"n": n, "features": cols, "algo": a.algo, "scale": a.scale,
+           "table": rows, "picks": picks,
+           "null_silhouette": {"mean": null_mean, "p95": null_95, "real_best": best_sil},
+           "verdict": verdict}
+    if True:
+        out["cophenetic_correlation"] = cophenetic_report(X) if n &lt;= 3000 else None
+
+    print(f"n={n} features={p} algo={a.algo} scale={a.scale}")
+    print(" k  inertia  drop%  silh   CH     DB    gap    minshare stabARI")
+    for r in rows:
+        d = "  -  " if r["inertia_drop_pct"] is None else f"{r['inertia_drop_pct']:5.1f}"
+        print(f"{r['k']:2d} {r['inertia']:8.1f} {d} {r['silhouette']:6.3f} "
+              f"{r['calinski_harabasz']:6.1f} {r['davies_bouldin']:5.2f} {r['gap']:6.3f} "
+              f"{r['min_cluster_share']:7.3f} {r['stability_ari']:7.3f}")
+    print("picks by criterion:", picks)
+    print(f"null silhouette (shuffled columns): mean {null_mean:.3f}, 95th pct {null_95:.3f}; real best {best_sil:.3f}")
+    if out.get("cophenetic_correlation"):
+        print("cophenetic correlation by linkage:", {k: round(v, 3) for k, v in out["cophenetic_correlation"].items()})
+    for v in verdict:
+        print(v)
+    print("Reminder: this does not test cluster shape; inspect the plot. Elbow alone is unreliable.")
+
+    if a.json:
+        json.dump(out, open(a.json, "w"), indent=2)
+    if a.plot:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(2, 3, figsize=(12, 7))
+        kk = [r["k"] for r in rows]
+        for axis, key, ttl in [(ax[0, 0], "inertia", "inertia (elbow view)"),
+                               (ax[0, 1], "silhouette", "silhouette"),
+                               (ax[0, 2], "calinski_harabasz", "Calinski-Harabasz"),
+                               (ax[1, 0], "gap", "gap statistic"),
+                               (ax[1, 1], "stability_ari", "stability (ARI)")]:
+            axis.plot(kk, [r[key] for r in rows], "o-")
+            axis.set_title(ttl)
+            axis.set_xlabel("k")
+        kshow = picks["stability"] or picks["silhouette"]
+        lab = labels_of(a.algo, kshow, a.linkage, X, a.seed)
+        Z = PCA(n_components=2).fit_transform(X)
+        ax[1, 2].scatter(Z[:, 0], Z[:, 1], c=lab, s=8)
+        ax[1, 2].set_title(f"PCA view, k={kshow}")
+        fig.tight_layout()
+        fig.savefig(a.plot, dpi=110)
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre>
+  <div class="btnrow"><button class="btn" id="copyScriptBtn4" type="button">Script copy ചെയ്യുക</button><span id="copyMsg6" role="status"></span></div>
+  <p class="cap">പരീക്ഷ (synthetic): 4 വ്യക്തമായ ഗ്രൂപ്പുകളിൽ എല്ലാ സൂചകങ്ങളും k=4 തന്നെ തന്നു. Uniform noise-ൽ "weak structure" എന്ന് പറഞ്ഞു. വലിയ scale ഉള്ള noise ഫീച്ചർ scale ചെയ്യാതെ ഇട്ടപ്പോൾ ഘടന നഷ്ടപ്പെട്ടു, scale ചെയ്തപ്പോൾ തിരിച്ചുകിട്ടി. രണ്ട് "ചന്ദ്രക്കല" ആകൃതിയിൽ k-means സൂചകങ്ങൾ k=10 പറഞ്ഞു, അതായത് ആകൃതി പ്രശ്നം ഈ script പിടിക്കില്ല.</p>
+</details>
+
+</div>
+
+<div class="panel" id="p-agent" role="tabpanel" aria-labelledby="t-agent" hidden>
+
+<section class="card">
+  <h2>Coding agent-ന് കൊടുക്കാവുന്ന പൊതു prompt</h2>
+  <p class="sub">[TASK] ഭാഗം മാത്രം മാറ്റിയാൽ മതി. Sub-agents പിന്തുണയ്ക്കുന്നുണ്ടെങ്കിൽ ഓരോ role-നും ഒന്ന് ഉപയോഗിക്കാം.</p>
+  <pre class="pre" id="agentPrompt">You are building a tabular machine-learning model. Work in separate roles. If you can run sub-agents, use one per role.
+
+Task: [TASK: dataset path, target column, what the prediction is used for, and whether I need predictions only or also an explanation of each variable]
+
+ROLES
+- Data auditor: inspects and splits the data. Does not fit final models.
+- Modeler: fits and compares models. Never touches the test split.
+- Reviewer: independent. Reads the final result and the logs and has no stake in the score.
+
+PROBLEM AND METRIC
+1. Read the problem statement and identify the task type: binary classification, multiclass, multilabel, ordinal, regression, ranking or top-k selection, or probability estimation. If I have not said, ask me: which error costs more (false negative or false positive) and roughly how much; how the output is used (a yes/no decision, a ranking with a capacity limit such as the top 10%, or probabilities used directly); how rare the positive class is; whether the decision threshold is fixed.
+2. From the answers choose one primary metric, at most 2 guard metrics with the lowest acceptable value of each, and the smallest improvement that matters (min gain). Guidance: recall or F-beta (beta above 1) when missing a positive costs more; precision when a false alarm costs more; precision or recall in the top k when capacity is limited; ROC AUC for threshold-free ranking with fairly balanced classes; PR AUC (average precision) when positives are rare; log loss or Brier score plus a calibration plot when probabilities are used directly; accuracy only with balanced classes and equal costs; macro-F1 or per-class recall for multiclass; MAE or RMSE for regression. Write the choice, the reason and every assumption in decisions.md before looking at any model score. Other metrics are for information only.
+3. Choose the decision threshold for each model on validation or cross-validation (minimizing expected cost, or the best precision subject to a minimum recall) and fix it before the test split is opened. Never use 0.5 by default.
+
+SETUP
+4. Audit the data with code: types, missing values, duplicates, class balance, ID-like columns, and columns that could leak the target (derived from it, or only known after the outcome). List suspected leaks and ask me before keeping or removing them.
+5. Split by group or time, not at random. A group is whatever must not appear on both sides (customer, patient, store, day). Keep about 20% as a frozen test split in a separate folder. Never open, print or summarize it. Write scripts/eval_test.py yourself; it is the only code that may read it.
+
+MODELS
+6. Baselines: a constant prediction and a simple linear or logistic model.
+7. If a linear or logistic model is a candidate, run scripts/check_assumptions.py on the training data. For every WARN or FAIL, say what it means and try the matching fix (transform, interaction, robust standard errors, dropping a collinear column, regularization, or a tree model). Assumptions matter mainly when I need explanations. For predictions only, report them but judge the model by held-out error.
+8. Compare at least a linear or logistic model, a decision tree, a random forest and a gradient boosting model, using GroupKFold (or time-ordered folds) out-of-fold predictions. If the primary metric is an average of per-row scores (accuracy, Brier, log loss, expected cost), save per-row scores (id, topic = group, score; for regression score = -(error^2) / variance of y) under results/cv/ and run scripts/compare_programs.py. Otherwise (AUC, PR AUC, recall, precision, F-beta, top-k) save out-of-fold probabilities (id, group, y_true, p) under results/cv/ and run scripts/compare_metric.py with --metric and each model's own threshold (--threshold, --threshold-cand). Use --min-gain from item 2 and --n-candidates equal to the number of candidates. Keep a candidate only if it prints ACCEPT for the primary metric and no guard metric falls below its limit. INCONCLUSIVE does not mean there is no difference; say so plainly. Optional extra candidate: TabPFN, only if the data has up to about 50,000 rows and 2,000 features, using the local package (not a cloud API) unless I approve, with its license checked; evaluate it under the same grouped folds and refit on train plus validation before the final test. A neural network (MLP) is allowed only if a learning curve on the training split still improves with more data, the compute cost is acceptable to me, and you run at least 5 seeds, average the per-row scores over seeds, and report the spread; otherwise write in decisions.md that it was skipped and why.
+9. Tune the hyperparameters of at most 2 finalists, with no AutoML tool. Rule: one or two parameters, use a small grid; three or more parameters or slow fits, use Optuna (TPE) with a fixed trial budget (50 to 100 is our rule of thumb, fewer with small data); random search (log scale for rates and penalties) is the simple baseline. Do all preprocessing inside each fold with a pipeline. Search inside the same grouped or time-ordered folds on the training split only (prefer repeated CV to one holdout split), on the C1 primary metric (for rare positives PR AUC or log loss, not accuracy); choose the threshold inside the inner loop. The best score of the search is optimistic, so do not use it as the ACCEPT evidence: judge the tuned model on data the search never saw (nested cross-validation, or a validation block, which is a group or time block carved from the training split, never from test). Write the number of configurations tried in decisions.md; set --n-candidates to the number of tuned models compared on the unseen data (at most 2), not to the number of trials. Fix seeds and record library versions. Afterwards re-run the TabPFN or MLP comparison against the tuned boosting finalist, and refit the chosen configuration on the whole training split before the final test. Never touch the test split.
+
+EXPLANATIONS (only if I need them)
+10. For the final model report two separate things: (a) statistical: coefficient, 95% interval and Holm-corrected p-value from scripts/check_assumptions.py (linear or logistic models only); (b) predictive: permutation importance on held-out folds. Explain that they answer different questions and can disagree when variables are correlated. Never describe either as causal.
+
+FINAL TEST AND REPORT
+11. Run the frozen test once, for the baseline and the single chosen model, with scripts/eval_test.py and the same comparison script as item 8. Report the primary metric with its interval, the guard metrics, the other metrics for information only, calibration for classifiers, errors by subgroup (never used for the decision) and the train-to-test gap.
+12. Keep decisions.md up to date. For every choice (problem type, metric, threshold, split, leak decisions, models tried, assumption fixes, final model) write the decision, the alternatives tried, the evidence (file names and numbers produced by scripts) and the reason in plain words that someone who was not involved can follow. Include rejected options and INCONCLUSIVE results.
+13. At the end write scripts/make_report.py that reads results/*.json and decisions.md and builds report.html: one self-contained file that opens in a browser without internet. Sections: the result in one line; the problem and why this metric and threshold; what was done; before/after table with intervals; model comparison chart; assumption checks and what was done about each; the two kinds of importance; why-table from decisions.md; options rejected; limits and risks (sample size, number of groups, possible leaks, how representative the data is); how to rerun. Every number must be read from result files by the script, never typed by hand. Do not hide negative or inconclusive results. Tell me the path.
+14. Never change test rows or labels, and never refit on the test split, without telling me.</pre>
+  <div class="btnrow"><button class="btn" id="copyBtn" type="button">Prompt copy ചെയ്യുക</button><span id="copyMsg" role="status"></span></div>
+</section>
+
+<section class="card verdict">
+  <h2>Skill ആക്കാനുള്ള രൂപരേഖ</h2>
+  <p>ഇതേ workflow ആവർത്തിച്ച് ഉപയോഗിക്കാൻ ഒരു skill ആക്കാം. Prompt ഒറ്റത്തവണ ഉപയോഗത്തിനാണ് ([TASK] മാറ്റണം). Skill ആണെങ്കിൽ ഡാറ്റ കിട്ടിയാൽ agent തന്നെ ഈ ഘട്ടങ്ങൾ പിന്തുടരും, ആവശ്യമുള്ളത് ചോദിക്കും.</p>
+</section>
+
+<section class="card">
+  <h2>ഫോൾഡർ ഘടന</h2>
+  <pre class="pre">ml-workflow-router/
+  SKILL.md                 router + common core + എല്ലാ modules (ഒറ്റ ഫയൽ)
+  scripts/
+    compare_programs.py    per-row score താരതമ്യം (prompt-tuning-workflow repo-യിൽ നിന്ന്)
+    compare_metric.py      AUC, PR AUC, recall, precision, F-beta, top-k
+    check_assumptions.py   linear/logistic assumptions (tabular)
+    ts_backtest.py         rolling-origin backtest, MASE (time series)
+    cluster_check.py       k sweep, stability, shuffled-column null (clustering)
+  (ഓരോ project-ലും agent എഴുതുന്നവ, bundle ചെയ്തിട്ടില്ല)
+    scripts/eval_test.py   frozen test വായിക്കുന്ന ഒരേയൊരു കോഡ്
+    scripts/make_report.py results/*.json + decisions.md -&gt; report.html
+  text, image, audio: scripts ഇല്ല, SKILL.md-ലെ മാർഗനിർദേശം മാത്രം</pre>
+  <ol class="steps">
+    <li><b>Description കൃത്യമായി എഴുതുക:</b> ഏത് അഭ്യർത്ഥനയ്ക്ക് skill ഉപയോഗിക്കണം എന്ന് അതിൽ പറയണം (dataset തന്ന് model ചോദിക്കുക, ഏത് variable പ്രധാനം, assumptions ശരിയാണോ). <span class="why">(Description ആണ് skill എപ്പോൾ ഉപയോഗിക്കണമെന്ന് തീരുമാനിക്കുന്നത്.)</span></li>
+    <li><b>Scripts skill-നോടൊപ്പം:</b> <code>compare_programs.py</code>, <code>compare_metric.py</code>, <code>check_assumptions.py</code>, <code>ts_backtest.py</code>, <code>cluster_check.py</code>. ഇപ്പോൾ skill കാർഡ് SKILL.md മാത്രം സേവ് ചെയ്യും; scripts ഫയലുകൾ പ്രത്യേകം ചേർക്കണം. <span class="why">(സ്ഥിതിവിവര കണക്കുകൾ agent ഓരോ തവണ വീണ്ടും എഴുതാതെ ഒരേ പരീക്ഷിച്ച കോഡ് ഉപയോഗിക്കാൻ.)</span></li>
+    <li><b>[TASK] ഇല്ല:</b> dataset, target, metric, min gain, prediction/വിശദീകരണം എന്നിവ skill ആദ്യം ചോദിക്കും. <span class="why">(ഓരോ project-ലും വ്യത്യസ്തമായ കാര്യങ്ങൾ.)</span></li>
+    <li><b>Report generator:</b> <code>make_report.py</code> ഒരു project-ൽ agent എഴുതി നന്നായാൽ skill-ൽ ചേർക്കുക. <span class="why">(ഓരോ തവണയും പുതുതായി എഴുതുന്നതിനെക്കാൾ സ്ഥിരത.)</span></li>
+    <li><b>ഉപയോഗത്തിന് ശേഷം:</b> ആദ്യത്തെ 2-3 projects-ൽ skill പിന്തുടർന്നപ്പോൾ പിഴച്ച ഘട്ടങ്ങൾ SKILL.md-ൽ ശരിയാക്കുക. <span class="why">(യഥാർത്ഥ ഉപയോഗമാണ് ഏറ്റവും നല്ല പരിശോധന.)</span></li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>SKILL.md രൂപരേഖ</h2>
+  <pre class="pre" id="skillMd">---
+name: ml-workflow-router
+description: Build and evaluate an ML model or clustering for tabular, time-series, text, image or audio data: choose metric from the problem, apply shared safeguards, then the data-type module.
+---
+
+# ML workflow router
+
+## Step 0: route
+Ask for, or state: what one example (row) is; the target; what the output is
+used for; which error costs more; how rare the positive class is; whether
+order in time matters; whether predictions are enough or explanations are
+needed. Then pick the module:
+- rows and columns, no time order -&gt; TABULAR
+- ordered by time, forecasting the future -&gt; TIME SERIES
+- documents, messages, reviews -&gt; TEXT
+- photos, scans, frames -&gt; IMAGE
+- sound clips, songs, speech -&gt; AUDIO
+- no target to predict, goal is groups or structure -&gt; CLUSTERING
+- graphs: say this is not covered and stop.
+- decisions with a reward after each action (which offer to show, which price
+  to set): reinforcement learning. Guidance only, no tested scripts. If the
+  action does not change future situations, a contextual bandit is enough; if
+  it does, it is full RL, which needs more data and care. Start with the
+  bandit, and only with logged exploration data. Offline evaluation is hard (off-policy evaluation), so the
+  usual frozen test and compare scripts do not apply directly. Log the
+  probability of the action chosen each time; without it the evaluation is not
+  possible. Estimates (inverse propensity or doubly robust) need the old policy
+  to have tried the actions the new one would choose, and can still mislead
+  when rewards arrive late or the world drifts; a small gain may be
+  undetectable offline.
+If an LLM prompt is the thing being tuned, use the prompt-tuning workflow.
+
+## Common core (every module)
+Scope: for CLUSTERING (no target) C1 becomes purpose + stability + usefulness,
+and C2, the ACCEPT rule of C6 and a labelled frozen-test metric do not apply;
+C3 (no row in two sets), C4, C8 and C9 still do. For TIME SERIES C3 and C7 use
+time order.
+C1 Metric: ONE primary metric, at most 2 guard metrics with limits, the
+   smallest improvement that matters. Recall/F-beta if misses cost more,
+   precision if false alarms cost more, precision/recall at top k for limited
+   capacity, ROC AUC for balanced ranking, PR AUC for rare positives, log
+   loss/Brier + calibration for probabilities, accuracy only for balanced
+   classes with equal costs, macro-F1 for multiclass, MAE/RMSE/MASE for
+   numeric targets. Write metric, reason, assumptions in decisions.md before
+   any score.
+C2 Threshold: per model, on validation, by cost or constraint. Never 0.5.
+C3 Split so that nothing related sits on both sides: by group (customer,
+   patient, song, speaker, author) or by time. Freeze about 20% as test in its
+   own folder. Only scripts/eval_test.py reads it, once. The agent writes
+   eval_test.py and make_report.py per project; they are not bundled.
+C4 Leakage: list columns/features/segments that carry the answer or exist only
+   after the outcome. Ask before keeping a suspected leak.
+C5 Baselines first (constant or naive, then a simple model).
+C6 Compare candidates with grouped or time-ordered cross-validation.
+   Per-row-score metrics: scripts/compare_programs.py. AUC, PR AUC, recall,
+   precision, F-beta, top-k: scripts/compare_metric.py. Use --min-gain and
+   --n-candidates. Keep a model only on ACCEPT with no guard metric below its
+   limit. INCONCLUSIVE is not "no difference".
+   Tuning (use when no AutoML tool exists): tune only the finalists (at most
+   2). One rule: 1-2 parameters, small grid; 3 or more, or slow fits, Optuna
+   (TPE) with a fixed trial budget, e.g. 50 to 100 (our rule of thumb, fewer
+   with small data); random search (log scale for rates and penalties) is the
+   simple baseline, since it is usually more efficient than a grid when only a
+   few parameters matter. Search inside the same grouped or time-ordered folds,
+   on the training split only (rolling splits for time series). The best score
+   after many configurations is optimistic: never use it as the ACCEPT
+   evidence. Judge the tuned model on data the search never saw: nested CV
+   (inner loop tunes, outer loop evaluates) or a validation block, meaning a
+   group or time block carved from the training split, never from test. Inside
+   the search prefer repeated CV to a single holdout split (it reduces
+   overtuning, mostly on small data; for grouped data use shuffled GroupKFold).
+   Flat CV (tune and pick on the same folds) is often enough for choosing
+   between algorithms, but its score is optimistic: do not report it.
+   Log the number of configurations tried in decisions.md for transparency.
+   Set --n-candidates to the number of tuned models compared on the unseen
+   data (at most 2), not to the number of trials: the correction is Bonferroni,
+   so 100 would make every interval too wide to decide anything.
+   Tune before switching model family: in one 176-dataset study 30 random
+   search trials on CatBoost helped more than choosing neural net versus
+   boosting on about a third of the datasets. With almost no budget, start from
+   pre-tuned defaults (they beat library defaults but not full tuning). For
+   tree boosting one study found TPE (Optuna's default) a better accuracy-time
+   trade-off than random or grid search, and Hyperband weaker (one study, tree
+   boosting only). Skip LLM-based tuning advisors: one study found their gain
+   came from the default setting.
+   Standard practice, not from the studies above: do all preprocessing
+   (imputation, encoding, scaling, feature selection, target encoding) inside
+   each fold with a pipeline; early stopping uses an inner split, never the
+   evaluation fold, and Optuna pruning helps when fits are slow; tune on the C1
+   primary metric (rare positives: PR AUC or log loss, not accuracy) and pick
+   the C2 threshold inside the inner loop; fix seeds, save the Optuna study,
+   record library versions; after tuning refit the chosen configuration on the
+   whole training split before the frozen test, and calibrate if probabilities
+   are used. Time series: tune inside the rolling origins of ts_backtest.py,
+   with a gap between train and validation when features use lags. Re-run any
+   TabPFN or MLP comparison against the tuned boosting finalist.
+   Never touch the test split.
+   Repeated checks: the compare scripts already give a group bootstrap
+   interval; for stochastic models repeat with several seeds.
+C7 Frozen test (for time series: the last period) once for baseline and chosen model: primary metric with
+   interval, guard metrics, errors by subgroup (information only).
+C8 decisions.md: every choice with alternatives, evidence, reason. Build
+   report.html from result files with no hand-typed numbers. Include rejected
+   and inconclusive results.
+C9 Never change test rows or labels without telling the user.
+C10 Newer methods (foundation models, tabular foundation models, conformal
+   prediction) enter only through this gate: (a) documented in a paper or
+   benchmark, (b) beats the baseline under the same split and the C6
+   comparison, (c) license and data-privacy terms checked (cloud APIs send
+   data out; use local packages for confidential data), (d) for pretrained
+   models, checked that the evaluation data was not in their pretraining
+   data. Otherwise leave it out and say why in decisions.md. Compare against a
+   tuned gradient-boosting baseline, not library defaults (in one churn study
+   tuning closed about a third of the gap to TabPFN).
+C11 Deep learning (neural networks) is the last resort, never the default.
+   Try it only when ALL hold: (a) the module's simple and strongest classical
+   candidates, and a frozen-pretrained-feature baseline where one exists, were
+   run under the same split and compared by C6, and the remaining gap matters
+   for the C1 metric; (b) the data suit it: large data for the modality, many
+   related series, or a pretrained model. With small data use frozen features
+   or a linear probe, not full fine-tuning or training from scratch. No sourced
+   size threshold exists, so check a learning curve (train on 25%, 50%, 100% of
+   the training data) and go on only if it is still improving; (c) the user
+   accepts the compute and time cost; (d) at least 5 seeds, report mean and
+   spread, average per-row scores over seeds before compare_programs.py or
+   compare_metric.py; one lucky seed is not evidence; (e) leakage,
+   contamination, license and privacy checks as in C10; (f) frozen test used
+   once. Otherwise write in decisions.md that deep learning was skipped and why.
+   Frozen pretrained features with a linear probe or simple classifier belong
+   to the baseline step, not to the deep-learning step; fine-tuning, training a
+   network or a neural forecaster is the deep-learning step. TabPFN enters via C10.
+   Transfer learning (reusing a model pretrained on other data) is the usual
+   way to use deep learning with limited data, but it is a candidate, not an
+   assumption: compare with and without it under C6. It helps most when target
+   data are few and source and target are related, and it can hurt when they
+   differ (negative transfer). Linear, logistic, tree and k-means models cannot
+   be pretrained; they can take pretrained embeddings as inputs. One source
+   says gradient boosting offers no pretrain-and-reuse route (training can still
+   continue from an existing model).
+
+If data change over time (drift): this is not reinforcement learning. Retrain
+the supervised model on newer data, with the same split rules and the same C6
+comparison against the current model, on the newest time block (time-ordered,
+not random). A reasonable starting default is retraining on a schedule (plus
+incremental updates if cheap) with drift detectors for monitoring: in one
+simulated study scheduled retraining beat error- or ADWIN-triggered retraining
+for frozen models, except under recurring drift; real data may differ.
+Monitoring needs labels, so allow for label delay.
+
+Process notes (with C3-C8): use separate roles if sub-agents exist: a data
+auditor (inspects and splits, never fits final models), a modeler (never touches
+the test split) and an independent reviewer (reads the final result and logs).
+Tune at most 2 finalists, on the training split only (see C6 tuning). The final test also
+reports calibration for classifiers and the train-to-test gap. With new data:
+refit, run the whole suite again to catch regressions, log the scores.
+
+## Module: TABULAR (scripts tested on synthetic data)
+- Audit types, missing values, duplicates, ID-like columns.
+- Linear/logistic candidate: run scripts/check_assumptions.py (linearity,
+  heteroscedasticity, normality, autocorrelation, VIF, Cook's distance,
+  events per predictor, separation). Explain every WARN/FAIL and try the fix.
+  Matters mainly when explanations are needed.
+- Candidates: linear/logistic, tree, random forest, gradient boosting.
+- Explanations: coefficient + interval + Holm p-value (statistical) and
+  permutation importance (predictive) reported separately; never causal.
+- Thousands of one-hot columns: use scipy.sparse; skip the statsmodels checks
+  and rely on regularization and held-out error.
+- Optional candidate (C10 gate): TabPFN tabular foundation model for up to
+  about 50,000 rows and 2,000 features, local package only for confidential
+  data. Refit it on train + validation before the final test. Its published
+  benchmarks use i.i.d. splits, so test it under the group/time split.
+- Tuned boosting remains a strong contender; ensembling several configurations
+  and a sound validation scheme matter (TabArena).
+- Deep learning (C11): boosting usually wins on skewed or irregular features;
+  try an MLP or ResNet-style net only with large data and ensembling. For small
+  data the pretrained option is TabPFN (C10). Fine-tuning a deep tabular model
+  on a related upstream dataset helped in one limited-data medical benchmark;
+  test it, do not assume it.
+
+## Module: TIME SERIES (scripts/ts_backtest.py tested on synthetic data)
+- Split by time only (rolling-origin / expanding window); never random.
+- Baselines: last value, seasonal naive. A model must beat both.
+- Metric: MASE (scaled by in-sample seasonal naive) or MAE; avoid MAPE near
+  zero. Report error by forecast horizon.
+- Leakage: features using future values, scalers fit on the full series,
+  future-known covariates that are not known at forecast time.
+- Run scripts/ts_backtest.py (rolling origin, models see only the past,
+  per-origin -MASE, origins grouped in blocks), then compare_programs.py on
+  its JSON files. Neighbouring windows overlap, so intervals are optimistic;
+  decide on the frozen test period.
+- Statistical models: residuals should be uncorrelated with zero mean
+  (Ljung-Box); constant variance and normality matter only for prediction
+  intervals.
+- Optional candidate (C10 gate): a pretrained forecasting foundation model
+  (zero-shot). Check that the evaluation series were not in its pretraining
+  data; prefer a period after its training cutoff or private data.
+- Many series: if the model must serve new series, hold out whole series too.
+- Deep learning (C11): a global neural forecaster (one model over many related
+  series) only when there are many such series; always keep naive, seasonal
+  naive and ETS/ARIMA as baselines. One short series: do not use it.
+
+## Module: CLUSTERING (unsupervised; scripts/cluster_check.py tested on synthetic data)
+- No ground truth, so C1 changes: write the purpose first (segmentation to act
+  on, exploration, noise/anomaly finding, compression or features). Judge by
+  usefulness (can each cluster be described and acted on?) and stability, not
+  by one score. Record the purpose in decisions.md.
+- Prepare: drop ID-like columns; scale features (standardize, or robust scaling
+  with outliers); treat outliers and mixed numeric/categorical data
+  deliberately; reduce dimension when there are many columns.
+- Clusters appear even in random data. Run scripts/cluster_check.py first: it
+  compares the best silhouette with a shuffled-column null.
+- Method: k-means (round, similar-size clusters; needs k; sensitive to scale and
+  outliers); Gaussian mixture (elliptical, soft membership, choose k by BIC);
+  agglomerative (when a hierarchy is wanted; ward for compact clusters, single
+  linkage chains; read the dendrogram and cophenetic correlation; the cut
+  height is a choice); HDBSCAN/DBSCAN (curved shapes, noise points, no k).
+- Choosing k: never the elbow alone (it is ambiguous and subjective). Use
+  silhouette, Calinski-Harabasz, gap statistic or BIC together with stability
+  (ARI of at least 0.9 between 80% subsamples; 0.9 is our own threshold, not
+  from a source) and usefulness. If criteria
+  disagree, say so in decisions.md.
+- Look at: curves versus k, a 2-D PCA view colored by cluster (the script
+  cannot detect curved or very unequal clusters), and the dendrogram.
+- If clusters become features for a supervised model, fit the clustering inside
+  training folds only. For held-out rows, assign them to clusters and check the
+  profiles and stability there.
+- Deep learning (C11): classic methods first. For text, images or audio, cluster
+  on pretrained embeddings; deep clustering only if
+  that fails the stability check (the ordering is our own guidance; clustering
+  of pretrained embeddings is studied in the sources). The encoder choice changes what the clusters
+  mean (self-supervised encoders favored shape over colour or texture in
+  k-means), so record the encoder.
+
+## Module: TEXT (guidance; scripts not yet built)
+- Split by author, thread or source. Find exact and near-duplicates across
+  train and test (they inflate scores) and keep each near-duplicate group on
+  one side. Spot-check label errors and ambiguous labels.
+- Baseline: TF-IDF (sparse) + logistic regression. Next: pretrained
+  embeddings + simple classifier. Then fine-tuning or an LLM.
+- Metrics follow C1. Check for shortcut words (names, templates, boilerplate).
+- Deep learning (C11): a fine-tuned transformer or LLM only after the
+  baselines above, and only if the gain justifies the cost (in one benchmark
+  LLM fine-tuning was about 590x slower than traditional methods; on lexical
+  tasks the gap can be small).
+
+## Module: IMAGE (guidance; scripts not yet built)
+- Split by patient, subject, scene or camera; check near-duplicate images.
+- Baseline: frozen pretrained features (e.g. DINOv2) with a linear head;
+  then compare fine-tuning a small pretrained network, chosen by grouped CV.
+- If more than one site, scanner or hospital exists, hold out a whole site as
+  an external check.
+- Augment training data only. Check shortcuts (background, watermark,
+  scanner or device). Report errors by subgroup.
+- Deep learning (C11): after the frozen baseline, fine-tune a small pretrained
+  network (low learning rate, freeze most layers when data are small); train
+  from scratch only with large data.
+
+## Module: AUDIO (guidance; scripts not yet built)
+- Split by song, speaker or session; never cut one recording across splits.
+  Also group by artist/album and uploader or recording setup, and find
+  duplicate recordings (audio fingerprinting) before splitting.
+- Baseline: handcrafted features (e.g. MFCC) + a simple classifier, then frozen
+  pretrained audio embeddings (e.g. BEATs, CLAP) + linear probe; try at least
+  two encoders because rankings differ by task. With limited data handcrafted
+  features can beat learned representations on some tasks.
+- Metrics follow C1; for events use per-class recall and false alarms per hour.
+- Deep learning (C11): only after the baselines above, fine-tune the encoder.
+  One few-shot study reached near state-of-the-art with about 20 examples per
+  tag using pretrained features and a linear probe. Global pooling can make a
+  linear probe understate embeddings for short, localized events, so for event
+  detection also try per-class pooling or fine-tuning. For beats and onsets use
+  existing pretrained tools (e.g. madmom) before training your own.
+
+For modules marked guidance, say plainly to the user that no tested scripts
+exist for them and keep the common core unchanged. C11 is guidance only: no
+neural-network scripts were built or tested.</pre>
+  <div class="btnrow"><button class="btn" id="copySkillBtn" type="button">SKILL.md copy ചെയ്യുക</button><span id="copyMsg3" role="status"></span></div>
+</section>
+
+</div>
+
+<div class="panel" id="p-sources" role="tabpanel" aria-labelledby="t-sources" hidden>
+
+<details class="card" open><summary><h2>ഉറവിടങ്ങൾ</h2></summary>
+  <ol class="steps" style="font-size:13px">
+    <li><a href="https://arxiv.org/pdf/2203.10716">Hewamalage et al., Forecast Evaluation for Data Scientists</a></li>
+    <li><a href="https://arxiv.org/pdf/2609.39741">Nixtlaverse, evaluation protocol (MASE per origin)</a></li>
+    <li><a href="https://math.unm.edu/~lil/Stat581/3b-accuracy.pdf">Residual diagnostics, fpp3 course slides</a></li>
+    <li><a href="https://arxiv.org/pdf/2410.10393">GIFT-Eval (leakage in foundation models)</a></li>
+    <li><a href="https://arxiv.org/pdf/2605.26161.pdf">TSFMAudit: contamination auditing</a></li>
+    <li><a href="https://arxiv.org/pdf/2410.03545">Simple de-duplication, social science text</a></li>
+    <li><a href="https://arxiv.org/pdf/2610.32126">Data Quality in RVL-CDIP: audit</a></li>
+    <li><a href="https://arxiv.org/pdf/2609.14703">Patient-level, leakage-aware radiograph classification</a></li>
+    <li><a href="https://arxiv.org/pdf/2607.12278">Auditing leakage in whole-slide image benchmarks</a></li>
+    <li><a href="https://arxiv.org/pdf/2302.12258">Data leakage in cross-modal audio retrieval</a></li>
+    <li><a href="https://arxiv.org/pdf/2111.13457">Music tagging transformer (MSD split, artist leakage)</a></li>
+    <li><a href="https://arxiv.org/pdf/2010.00475">FSD50K (split criteria)</a></li>
+    <li><a href="https://arxiv.org/pdf/2506.16791">TabArena</a></li>
+    <li><a href="https://arxiv.org/html/2511.08667v2">TabPFN-2.5 report</a></li>
+    <li><a href="https://arxiv.org/pdf/2609.17895">TabPFN-3.5 report</a></li>
+    <li><a href="https://arxiv.org/pdf/2304.07193">DINOv2</a></li>
+    <li><a href="https://arxiv.org/html/2505.16369v2">X-ARES audio encoder benchmark</a></li>
+    <li><a href="https://arxiv.org/pdf/2512.17048">Conformal prediction as calibration standard</a></li>
+    <li><a href="https://arxiv.org/pdf/2107.07511v4">Angelopoulos and Bates, Gentle Introduction to Conformal Prediction</a></li>
+    <li><a href="https://neurips.cc/virtual/2026/180732">Patient-level splitting and Grad-CAM shortcut audit, colposcopy</a></li>
+    <li><a href="https://arxiv.org/pdf/2212.12189">Stop using the elbow criterion for k-means</a></li>
+    <li><a href="https://arxiv.org/pdf/1702.02658">Estimating the number of clusters using cross-validation</a></li>
+    <li><a href="https://arxiv.org/pdf/2006.08530">Selecting k with a stability trade-off (Stadion)</a></li>
+    <li><a href="https://arxiv.org/pdf/1807.01987">Model-based clustering (validation: internal, external, stability)</a></li>
+    <li><a href="https://arxiv.org/pdf/2002.01822v3">Hennig, internal cluster validity indexes</a></li>
+    <li><a href="https://arxiv.org/pdf/2511.05983">Benchmarking of clustering validity measures revisited</a></li>
+    <li><a href="https://arxiv.org/pdf/2512.03070">Mixed data clustering survey</a></li>
+    <li><a href="https://arxiv.org/pdf/2102.04883">Introduction to Machine Learning for the Sciences (k-means: standardize, initializations)</a></li>
+    <li><a href="https://inria.github.io/scikit-learn-mooc/python_scripts/clustering_hdbscan.html">scikit-learn MOOC: non-convex clustering with HDBSCAN</a></li>
+    <li><a href="https://uw.pressbooks.pub/appliedmultivariatestatistics/chapter/hierarchical-cluster-analysis/">Hierarchical cluster analysis: linkage, dendrogram, cophenetic correlation</a></li>
+    <li><a href="https://www.r-bloggers.com/assessing-clustering-tendency-a-vital-issue-unsupervised-machine-learning/">Assessing clustering tendency</a></li>
+    <li><a href="https://arxiv.org/abs/2305.02997">McElfresh et al., When do neural nets outperform boosted trees on tabular data?</a></li>
+    <li><a href="https://arxiv.org/abs/2106.03253">Shwartz-Ziv and Armon, Tabular data: deep learning is not all you need</a></li>
+    <li><a href="https://arxiv.org/abs/2012.12485">Hewamalage et al., Global models for time series forecasting: a simulation study</a></li>
+    <li><a href="https://arxiv.org/pdf/1909.00590">Hewamalage et al., RNNs for time series forecasting: current status</a></li>
+    <li><a href="https://arxiv.org/pdf/2402.02021">Transfer learning in ECG diagnosis: is it effective?</a></li>
+    <li><a href="https://arxiv.org/pdf/2106.10270">How to train your ViT? Data, augmentation, regularization</a></li>
+    <li><a href="https://arxiv.org/pdf/1912.06761v1.pdf">Training deep learning models with small datasets</a></li>
+    <li><a href="https://arxiv.org/pdf/2003.01627">Transfer learning in image-based software artifacts (freeze vs full fine-tuning)</a></li>
+    <li><a href="https://arxiv.org/html/2504.01930">A thorough benchmark of automatic text classification</a></li>
+    <li><a href="https://www.bankofengland.co.uk/working-paper/2025/improving-text-classification-logistic-regression-llms-tens-of-shot-classifiers">Bank of England, logistic regression on small-LLM embeddings</a></li>
+    <li><a href="https://arxiv.org/pdf/2609.29266">Baszta: TF-IDF baseline versus fine-tuned HerBERT</a></li>
+    <li><a href="https://www.cs.purdue.edu/homes/lintan/publications/variance-ase20.pdf">Problems and opportunities in training deep learning systems: an analysis of variance</a></li>
+    <li><a href="https://arxiv.org/pdf/2109.08203">Picard, torch.manual_seed(3407) is all you need</a></li>
+    <li><a href="https://arxiv.org/pdf/2103.03098">Accounting for variance in machine learning benchmarks</a></li>
+    <li><a href="https://arxiv.org/pdf/2505.06042">Music representation learning with limited data</a></li>
+    <li><a href="https://arxiv.org/html/2409.07730v1">Few-shot music auto-tagging with pretrained features and a linear probe</a></li>
+    <li><a href="https://arxiv.org/pdf/1810.10274v3.pdf">Training neural audio classifiers with small data (transfer, prototypical networks)</a></li>
+    <li><a href="https://arxiv.org/pdf/2509.24901v3">Audio probing and the pooling bottleneck</a></li>
+    <li><a href="https://arxiv.org/pdf/1605.07008">madmom: Python audio and music signal processing library</a></li>
+    <li><a href="https://arxiv.org/pdf/2206.15306">Transfer learning with deep tabular models</a></li>
+    <li><a href="https://arxiv.org/pdf/2410.12034">A survey on deep tabular learning</a></li>
+    <li><a href="https://export.arxiv.org/pdf/2505.18125">Pretraining on tabular data with textual features (GBDTs cannot be pretrained)</a></li>
+    <li><a href="https://arxiv.org/pdf/2009.00909">A survey on negative transfer</a></li>
+    <li><a href="https://arxiv.org/pdf/2106.05418">Probing transfer learning with synthetic correlated datasets</a></li>
+    <li><a href="https://arxiv.org/html/2406.02465v1">Clustering unseen datasets with self-supervised encoders</a></li>
+    <li><a href="https://arxiv.org/pdf/2211.05183">Clustering pretrained embeddings: is deep strictly better?</a></li>
+    <li><a href="https://jmlr.org/papers/v13/bergstra12a.html">Bergstra and Bengio: Random search for hyper-parameter optimization</a></li>
+    <li><a href="https://arxiv.org/pdf/2107.05847">Hyperparameter optimization: foundations, algorithms, best practices</a></li>
+    <li><a href="https://arxiv.org/pdf/2410.22854">Hyperparameter optimization in machine learning (survey)</a></li>
+    <li><a href="https://arxiv.org/pdf/2610.01284">Model validation guide: from hold-out splits to nested group cross-validation</a></li>
+    <li><a href="https://arxiv.org/pdf/1809.09446">Wainer and Cawley: nested CV when selecting classifiers is overzealous</a></li>
+    <li><a href="https://arxiv.org/pdf/2412.03491">Preprocessing hyperparameters and pitfalls (clustering-induced optimistic bias)</a></li>
+    <li><a href="https://arxiv.org/pdf/2501.07580">LightGBM forecasting: TimeSeriesSplit with Optuna tuning (example)</a></li>
+    <li><a href="https://arxiv.org/pdf/2202.11296">Reinforcement learning in practice: opportunities and challenges (bandits most mature)</a></li>
+    <li><a href="https://arxiv.org/pdf/2608.00133">Deep reinforcement learning: from first principles to reasoning models (offline evaluation is hard)</a></li>
+    <li><a href="https://arxiv.org/pdf/2602.05786">Selecting hyperparameters for tree-boosting (TPE, random, Hyperband compared)</a></li>
+    <li><a href="https://arxiv.org/html/2506.19540">Overtuning in hyperparameter optimization (repeated CV helps)</a></li>
+    <li><a href="https://arxiv.org/pdf/2305.02997">When do neural nets outperform boosted trees on tabular data?</a></li>
+    <li><a href="https://proceedings.neurips.cc/paper_files/paper/2024/file/2ee1c87245956e3eaa71aaba5f5753eb-Paper-Conference.pdf">Better by default: strong pre-tuned MLPs and boosted trees</a></li>
+    <li><a href="https://arxiv.org/html/2606.21641v1">When is an LLM worth it for hyperparameter optimization? (budget-matched study)</a></li>
+    <li><a href="https://arxiv.org/html/2611.12942">Tabular foundation models vs tuned gradient boosting for telecom churn</a></li>
+    <li><a href="https://arxiv.org/pdf/2608.11560">When offline evaluation misleads: delayed-feedback contextual bandits</a></li>
+    <li><a href="https://arxiv.org/pdf/2608.19488">When to retrain: retraining policies under concept drift (simulated)</a></li>
+  </ol>
+  <p class="cap">ഇത് ഓൺലൈൻ തിരച്ചിലിലെ സംഗ്രഹങ്ങളിൽ നിന്നാണ്; പൂർണ്ണ പേപ്പറുകൾ ഞാൻ വായിച്ചിട്ടില്ല. പലതും arXiv preprints ആണ്, peer review കഴിഞ്ഞതാണെന്ന് ഉറപ്പില്ല.</p>
+</details>
+
+<details class="card"><summary><h2>രണ്ടും വ്യത്യസ്ത ജോലികളാണ്</h2></summary>
+  <p>AutoML model <b>തിരയുന്ന</b> പണി ഓട്ടോമാറ്റിക്കായി ചെയ്യും. Assumptions പരിശോധന, ഓരോ variable-ന്റെ statistical significance, ഫലത്തിന്റെ വിശദീകരണം എന്നിവ ഞാൻ കണ്ട Azure docs-ൽ പറയുന്നില്ല. അതിന് സ്വന്തം workflow വേണം. Deployment, compute, tracking എന്നിവ വേണമെങ്കിൽ പ്ലാറ്റ്ഫോം ഉപകാരപ്പെടും. രണ്ടും ചേർത്തും ഉപയോഗിക്കാം.</p>
+</details>
+
+<details class="card"><summary><h2>Azure AutoML vs സ്വന്തം workflow</h2></summary>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>ഘടകം</th><th>Azure AutoML</th><th>സ്വന്തം workflow</th></tr></thead>
+    <tbody>
+      <tr><td>Model തിരയൽ</td><td>പല algorithms ഓട്ടോമാറ്റിക്കായി (LogisticRegression, RandomForest, SVM, boosting തുടങ്ങിയവ); <code>allowed_models</code>/<code>blocked_models</code> കൊണ്ട് പരിധി വയ്ക്കാം</td><td>നമ്മൾ തീരുമാനിക്കുന്ന models, group cross-validation-ൽ താരതമ്യം</td></tr>
+      <tr><td>Featurization</td><td>ഡിഫോൾട്ടായി scaling/normalization, ഓട്ടോമാറ്റിക് feature engineering</td><td>നമ്മുടെ നിയന്ത്രണത്തിൽ, domain അറിവ് ഉപയോഗിച്ച്</td></tr>
+      <tr><td>Data പരിശോധന</td><td>"Data guardrails" ഘട്ടം (എന്തൊക്കെ പരിശോധിക്കുന്നു എന്ന് docs-ൽ നോക്കണം)</td><td>Leakage, missing, duplicates, imbalance എന്നിവ audit-ൽ</td></tr>
+      <tr><td>Linear/logistic assumptions</td><td>ഞാൻ കണ്ട docs-ൽ ഇല്ല</td><td><code>check_assumptions.py</code></td></tr>
+      <tr><td>Statistical significance (p-value, interval)</td><td>ഞാൻ കണ്ട docs-ൽ ഇല്ല</td><td>Coefficient table, Holm തിരുത്തൽ</td></tr>
+      <tr><td>Model തിരഞ്ഞെടുപ്പിന്റെ തെളിവ്</td><td>തിരഞ്ഞെടുത്ത primary metric</td><td>Paired, group-അനുസരിച്ചുള്ള bootstrap (ACCEPT/INCONCLUSIVE)</td></tr>
+      <tr><td>Deployment, tracking, compute</td><td>പ്ലാറ്റ്ഫോം തരും</td><td>നമ്മൾ ഉണ്ടാക്കണം</td></tr>
+      <tr><td>വിശദീകരണം</td><td>Studio-യിൽ ഫലങ്ങൾ കാണാം</td><td><code>decisions.md</code> + <code>report.html</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="cap">"ഞാൻ കണ്ട docs-ൽ ഇല്ല" എന്നാൽ എന്റെ search-ൽ കിട്ടിയില്ല എന്നാണ്; ഇല്ല എന്ന് ഉറപ്പ് പറയുന്നില്ല.</p>
+</details>
+
+<details class="card src"><summary><h2>Sources</h2></summary>
+  <a href="https://learn.microsoft.com/azure/machine-learning/concept-automated-ml">Azure Machine Learning: automated ML</a>
+  <a href="https://docs.microsoft.com/python/api/azureml-train-automl-client/azureml.train.automl.constants.supportedmodels.classification">Azure AutoML: classification algorithms</a>
+  <a href="https://learn.microsoft.com/azure/machine-learning/how-to-configure-auto-features">Azure AutoML: data featurization</a>
+  <a href="https://learn.microsoft.com/azure/machine-learning/how-to-select-algorithms">Azure ML: how to select algorithms</a>
+</details>
+
+</div>
+
+</div>
+
+<script>
+const tabs = document.querySelectorAll('.tab');
+const NAMES = ['overview', 'core', 'modules', 'scripts', 'agent', 'sources'];
+const OLD = {compare:'sources', router:'overview', workflow:'modules', skill:'agent'};
+document.querySelectorAll('table').forEach(t => {
+  const hs = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim());
+  if (!hs.length) return;
+  t.classList.add('stack'); if (hs[0] === '#') t.classList.add('ctable');
+  t.querySelectorAll('tbody tr').forEach(r => [...r.children].forEach((c, i) => c.setAttribute('data-label', hs[i] || '')));
+});
+function showTab(name){
+  name = OLD[name] || name;
+  if (!NAMES.includes(name)) name = 'overview';
+  tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+  NAMES.forEach(n => { document.getElementById('p-' + n).hidden = n !== name; });
+}
+tabs.forEach(t => t.addEventListener('click', () => {
+  showTab(t.dataset.tab);
+  try { history.replaceState(null, '', '#' + t.dataset.tab); } catch (e) { location.hash = t.dataset.tab; }
+}));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+[['copyBtn','agentPrompt','copyMsg'],['copyScriptBtn','scriptCode','copyMsg2'],['copySkillBtn','skillMd','copyMsg3'],['copyScriptBtn2','scriptCode2','copyMsg4'],['copyScriptBtn3','scriptCode3','copyMsg5'],['copyScriptBtn4','scriptCode4','copyMsg6']].forEach(([b,t,m]) => {
+  document.getElementById(b).addEventListener('click', async () => {
+    const msg = document.getElementById(m), el = document.getElementById(t);
+    try {
+      await navigator.clipboard.writeText(el.textContent);
+      msg.textContent = 'Copy ചെയ്തു';
+    } catch (e) {
+      const r = document.createRange(); r.selectNodeContents(el);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      msg.textContent = 'Text select ചെയ്തിട്ടുണ്ട്, കൈകൊണ്ട് copy ചെയ്യുക';
+    }
+  });
+});
+</script>
+</body>
+</html>
