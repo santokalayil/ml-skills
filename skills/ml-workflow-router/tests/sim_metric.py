@@ -1,7 +1,8 @@
+import os
 import importlib.util, warnings
 import numpy as np, pandas as pd
 warnings.filterwarnings("ignore")
-spec = importlib.util.spec_from_file_location("cm", "/home/claude/scripts/compare_metric.py")
+spec = importlib.util.spec_from_file_location("cm", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "compare_metric.py"))
 cm = importlib.util.module_from_spec(spec); spec.loader.exec_module(cm)
 
 def data(seed, G=60, per=15, strength_b=1.0, strength_a=1.0):

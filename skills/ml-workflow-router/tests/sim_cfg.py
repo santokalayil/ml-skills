@@ -1,8 +1,7 @@
 import importlib.util, json, os, subprocess, sys, tempfile
 import numpy as np
-spec = importlib.util.spec_from_file_location("cp", "/home/claude/scripts/compare_programs.py")
+spec = importlib.util.spec_from_file_location("cp", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "compare_programs.py"))
 cp = importlib.util.module_from_spec(spec); spec.loader.exec_module(cp)
-sys.path.insert(0, "/home/claude/tests")
 
 def make(rng, T=30, per=6, delta=0.0, topic_sd=0.03):
     ids, topics, b, c = [], [], [], []
@@ -39,7 +38,7 @@ rows = lambda s, cost: [{"id": i, "topic": t, "score": x, "cost": cost, "error":
                          for i, t, x in zip(ids, topics, s)]
 json.dump(rows(b, 0.010), open(f"{d}/best.json", "w"))
 json.dump(rows(c, 0.002), open(f"{d}/cheap.json", "w"))
-out = subprocess.run([sys.executable, "/home/claude/scripts/compare_programs.py",
+out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "compare_programs.py"),
                       f"{d}/best.json", f"{d}/cheap.json", "--noninferior-margin", "0.03",
                       "--n-candidates", "4"], capture_output=True, text=True)
 print(out.stdout[-700:], out.stderr[-300:])

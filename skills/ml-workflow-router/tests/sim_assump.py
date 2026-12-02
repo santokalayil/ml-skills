@@ -1,7 +1,8 @@
+import os
 import importlib.util, warnings
 import numpy as np, pandas as pd
 warnings.filterwarnings("ignore")
-spec = importlib.util.spec_from_file_location("ca", "/home/claude/scripts/check_assumptions.py")
+spec = importlib.util.spec_from_file_location("ca", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "check_assumptions.py"))
 ca = importlib.util.module_from_spec(spec); spec.loader.exec_module(ca)
 
 def run(df, target, kind):
